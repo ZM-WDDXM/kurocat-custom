@@ -1,0 +1,581 @@
+import './style.css';
+import { invoke } from '@tauri-apps/api/core';
+import { emit, listen } from '@tauri-apps/api/event';
+import {
+  DEFAULT_FACE_TUNING,
+  DEFAULT_TAIL_KEY_IDS,
+  type FaceTuning,
+  type KeyboardOrientation,
+  type TailKeyMode,
+} from './catEngine';
+import { FALLBACK_CATS, type CatSkinConfig } from './catSkins';
+import type { KeyboardLayoutId } from './keyboardLayout';
+
+interface AppSettings {
+  x: number | null;
+  y: number | null;
+  scale: number;
+  alwaysOnTop: boolean;
+  clickThroughLocked: boolean;
+  showKeyBubbles: boolean;
+  soundEnabled: boolean;
+  autostart: boolean;
+  catBreed: string;
+  mcpEnabled: boolean;
+  mcpPort: number;
+  keyboardLayout: KeyboardLayoutId;
+  keyboardOrientation: KeyboardOrientation;
+  privacyPasswordGuard: boolean;
+  tailKeyMode: TailKeyMode;
+  tailKeyIds: string[];
+  obsEnabled: boolean;
+  obsPort: number;
+  obsHidePet: boolean;
+  headphoneMode?: 'auto' | 'on' | 'off';
+  faceWidth?: number;
+  cheekFull?: number;
+  crownLift?: number;
+  earLift?: number;
+  earSpread?: number;
+  earScale?: number;
+}
+
+type MenuTabId = 'appearance' | 'system';
+
+const isMacPlatform = (): boolean =>
+  /Mac/i.test(navigator.platform) || /Macintosh/i.test(navigator.userAgent);
+
+const TAIL_MODE_LABELS: Record<TailKeyMode, string> = {
+  smart: '智能第三只手',
+  custom: '自定义按键',
+  edge: '近尾边缘区',
+  off: '仅摆动',
+};
+
+let settings: AppSettings = {
+  x: null,
+  y: null,
+  scale: 1,
+  alwaysOnTop: true,
+  clickThroughLocked: false,
+  showKeyBubbles: true,
+  soundEnabled: true,
+  autostart: false,
+  catBreed: 'black',
+  mcpEnabled: true,
+  mcpPort: 27420,
+  keyboardLayout: '65',
+  keyboardOrientation: 'cat',
+  privacyPasswordGuard: true,
+  tailKeyMode: 'smart',
+  tailKeyIds: [...DEFAULT_TAIL_KEY_IDS],
+  obsEnabled: false,
+  obsPort: 27421,
+  obsHidePet: false,
+  headphoneMode: 'off',
+  faceWidth: 1,
+  cheekFull: 0,
+  crownLift: 0,
+  earLift: 0,
+  earSpread: 0,
+  earScale: 1,
+};
+
+let catList: CatSkinConfig[] = [...FALLBACK_CATS];
+let sliderDragging = false;
+let appVersion = '5.1.0';
+let activeTab: MenuTabId = 'appearance';
+
+const menuEl = document.getElementById('context-menu') as HTMLDivElement;
+const tabBodyEl = document.getElementById('menu-tab-body') as HTMLDivElement | null;
+const breedPillsEl = document.getElementById('breed-pills') as HTMLDivElement;
+const scaleSliderEl = document.getElementById('scale-slider') as HTMLInputElement;
+const scaleValueEl = document.getElementById('scale-value') as HTMLButtonElement;
+const tailModeBadgeEl = document.getElementById('tail-mode-badge') as HTMLSpanElement;
+const tailKeysCountEl = document.getElementById('tail-keys-count') as HTMLSpanElement;
+const btnObsHideEl = document.getElementById('btn-obs-hide') as HTMLButtonElement;
+
+function switchTab(nextTab: MenuTabId): void {
+  activeTab = nextTab;
+  document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((btn) => {
+    const isActive = btn.dataset.tab === activeTab;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+  });
+  document.querySelectorAll<HTMLElement>('[data-tab-panel]').forEach((panel) => {
+    panel.classList.toggle('hidden', panel.dataset.tabPanel !== activeTab);
+  });
+  if (tabBodyEl) {
+    tabBodyEl.scrollTop = 0;
+  }
+}
+
+function renderVersionLabel(): void {
+  const el = document.getElementById('footer-version');
+  if (el) el.textContent = `v${appVersion}`;
+}
+
+function closeMenu(): void {
+  void invoke('close_context_menu');
+}
+
+function updateScaleSliderVisual(scaleVal: number): void {
+  const pctNum = Math.round(Math.max(20, Math.min(150, scaleVal * 100)));
+  if (scaleSliderEl) {
+    scaleSliderEl.value = String(pctNum);
+    const fillPct = ((pctNum - 20) / (150 - 20)) * 100;
+    scaleSliderEl.style.setProperty('--pct', `${fillPct.toFixed(1)}%`);
+  }
+  if (scaleValueEl) {
+    scaleValueEl.textContent = `${pctNum}%`;
+  }
+}
+
+const FACE_TUNE_SPECS: Array<{ key: keyof FaceTuning; inputId: string; valueId: string; factor: number }> = [
+  { key: 'faceWidth', inputId: 'tune-face-width', valueId: 'tune-face-width-v', factor: 100 },
+  { key: 'cheekFull', inputId: 'tune-cheek', valueId: 'tune-cheek-v', factor: 100 },
+  { key: 'crownLift', inputId: 'tune-crown', valueId: 'tune-crown-v', factor: 1 },
+  { key: 'earLift', inputId: 'tune-ear-lift', valueId: 'tune-ear-lift-v', factor: 1 },
+  { key: 'earSpread', inputId: 'tune-ear-spread', valueId: 'tune-ear-spread-v', factor: 1 },
+  { key: 'earScale', inputId: 'tune-ear-scale', valueId: 'tune-ear-scale-v', factor: 100 },
+];
+
+function faceTuningFromSettings(s: AppSettings): FaceTuning {
+  return {
+    faceWidth: s.faceWidth ?? DEFAULT_FACE_TUNING.faceWidth,
+    cheekFull: s.cheekFull ?? DEFAULT_FACE_TUNING.cheekFull,
+    crownLift: s.crownLift ?? DEFAULT_FACE_TUNING.crownLift,
+    earLift: s.earLift ?? DEFAULT_FACE_TUNING.earLift,
+    earSpread: s.earSpread ?? DEFAULT_FACE_TUNING.earSpread,
+    earScale: s.earScale ?? DEFAULT_FACE_TUNING.earScale,
+  };
+}
+
+function setTuneSliderVisual(input: HTMLInputElement, out: HTMLElement | null, raw: number, factor: number): void {
+  input.value = String(raw);
+  const min = Number(input.min);
+  const max = Number(input.max);
+  const pct = ((raw - min) / (max - min)) * 100;
+  input.style.setProperty('--pct', `${pct.toFixed(1)}%`);
+  if (out) out.textContent = factor === 100 ? `${Math.round(raw)}%` : raw > 0 ? `+${raw.toFixed(1)}` : raw.toFixed(1);
+}
+
+function syncTuningUI(t: FaceTuning): void {
+  for (const spec of FACE_TUNE_SPECS) {
+    const input = document.getElementById(spec.inputId) as HTMLInputElement | null;
+    if (!input) continue;
+    setTuneSliderVisual(input, document.getElementById(spec.valueId), t[spec.key] * spec.factor, spec.factor);
+  }
+}
+
+function tuneFromSlider(key: keyof FaceTuning, factor: number, input: HTMLInputElement): FaceTuning {
+  return { [key]: Number(input.value) / factor } as unknown as FaceTuning;
+}
+
+function wireFaceTuning(): void {
+  for (const spec of FACE_TUNE_SPECS) {
+    const input = document.getElementById(spec.inputId) as HTMLInputElement | null;
+    if (!input) continue;
+    input.addEventListener('input', () => {
+      const patch = tuneFromSlider(spec.key, spec.factor, input);
+      const raw = Number(input.value);
+      setTuneSliderVisual(input, document.getElementById(spec.valueId), raw, spec.factor);
+      void emit('kuro-face-preview', patch);
+    });
+    input.addEventListener('change', () => {
+      void applySettingsPatch(tuneFromSlider(spec.key, spec.factor, input) as unknown as Partial<AppSettings>);
+    });
+  }
+}
+
+function renderBreedPills(): void {
+  if (!breedPillsEl) return;
+  breedPillsEl.innerHTML = '';
+  for (const cat of catList) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'breed-pill';
+    btn.dataset.breed = cat.id;
+    const emoji = cat.emoji ? `${cat.emoji} ` : '🐱 ';
+    btn.textContent = `${emoji}${cat.name}`;
+    const accent = cat.accentColor || (cat.id === 'ragdoll' ? '#7ac7ff' : '#c8f538');
+    btn.style.setProperty('--pill-accent', accent);
+    btn.classList.toggle('active', cat.id === settings.catBreed);
+    breedPillsEl.appendChild(btn);
+  }
+}
+
+function syncUI(): void {
+  const setCheck = (id: string, on: boolean) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = on ? '✓' : '';
+  };
+
+  setCheck('chk-privacy', settings.privacyPasswordGuard !== false);
+  setCheck('chk-bubbles', settings.showKeyBubbles);
+  setCheck('chk-lock', settings.clickThroughLocked);
+  setCheck('chk-sound', settings.soundEnabled);
+  setCheck('chk-top', settings.alwaysOnTop);
+  setCheck('chk-autostart', settings.autostart);
+  setCheck('chk-mcp', settings.mcpEnabled);
+  setCheck('chk-obs', Boolean(settings.obsEnabled));
+  setCheck('chk-obs-hide', Boolean(settings.obsEnabled && settings.obsHidePet));
+
+  if (btnObsHideEl) {
+    btnObsHideEl.classList.toggle('hidden', !settings.obsEnabled);
+  }
+  const obsHint = document.getElementById('obs-copy-hint');
+  if (obsHint && !obsHint.classList.contains('copied')) {
+    obsHint.textContent = settings.obsEnabled ? `:${settings.obsPort || 27421}` : '免抠像';
+  }
+
+  if (!sliderDragging) {
+    updateScaleSliderVisual(settings.scale);
+  }
+
+  const kbLayout: KeyboardLayoutId = settings.keyboardLayout === '108' ? '108' : '65';
+  const kbOrient: KeyboardOrientation = settings.keyboardOrientation === 'viewer' ? 'viewer' : 'cat';
+  document.querySelectorAll<HTMLButtonElement>('[data-kblayout]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.kblayout === kbLayout);
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-kborient]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.kborient === kbOrient);
+  });
+
+  const tailMode: TailKeyMode =
+    settings.tailKeyMode === 'custom' ||
+    settings.tailKeyMode === 'edge' ||
+    settings.tailKeyMode === 'off'
+      ? settings.tailKeyMode
+      : 'smart';
+  const tailIds = Array.isArray(settings.tailKeyIds) ? settings.tailKeyIds : [...DEFAULT_TAIL_KEY_IDS];
+  document.querySelectorAll<HTMLButtonElement>('[data-tailmode]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tailmode === tailMode);
+  });
+  if (tailModeBadgeEl) {
+    tailModeBadgeEl.textContent = TAIL_MODE_LABELS[tailMode];
+  }
+  if (tailKeysCountEl) {
+    tailKeysCountEl.textContent = `${tailIds.length} 键`;
+  }
+
+  const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
+  renderBreedPills();
+
+  syncTuningUI(faceTuningFromSettings(settings));
+
+  const headphoneMode =
+    settings.headphoneMode === 'auto' || settings.headphoneMode === 'on'
+      ? settings.headphoneMode
+      : 'off';
+  document.querySelectorAll<HTMLButtonElement>('[data-headphonemode]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.headphonemode === headphoneMode);
+  });
+
+  const headerEl = document.getElementById('menu-header');
+  if (headerEl && activeCat) {
+    const emoji = activeCat.emoji || '🐱';
+    headerEl.textContent = `${emoji} KuroCat ${activeCat.name}`;
+    headerEl.style.color = activeCat.accentColor || '#c8f538';
+  }
+}
+
+async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
+  settings = { ...settings, ...patch };
+  syncUI();
+  settings = await invoke<AppSettings>('update_settings', { patch: settings });
+  syncUI();
+}
+
+async function copyText(text: string): Promise<void> {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand('copy');
+  document.body.removeChild(ta);
+}
+
+async function copyMcpConfig(): Promise<void> {
+  const hint = document.getElementById('mcp-copy-hint');
+  try {
+    const jsonText = await invoke<string>('get_mcp_config');
+    await copyText(jsonText);
+    if (hint) {
+      hint.textContent = '✓ 已复制';
+      hint.classList.add('copied');
+      setTimeout(() => {
+        hint.textContent = 'AI 捏猫';
+        hint.classList.remove('copied');
+      }, 1800);
+    }
+  } catch (err) {
+    console.error('Failed to copy MCP config:', err);
+  }
+}
+
+async function copyObsUrl(): Promise<void> {
+  const hint = document.getElementById('obs-copy-hint');
+  try {
+    if (!settings.obsEnabled) {
+      await applySettingsPatch({ obsEnabled: true });
+    }
+    const url = await invoke<string>('get_obs_url');
+    await copyText(url);
+    if (hint) {
+      hint.textContent = '✓ 已复制';
+      hint.classList.add('copied');
+      setTimeout(() => {
+        hint.classList.remove('copied');
+        hint.textContent = settings.obsEnabled ? `:${settings.obsPort || 27421}` : '免抠像';
+      }, 2000);
+    }
+  } catch (err) {
+    console.error('Failed to copy OBS url:', err);
+  }
+}
+
+async function createDesktopShortcut(): Promise<void> {
+  const hint = document.getElementById('shortcut-hint');
+  try {
+    await invoke<string>('create_desktop_shortcut');
+    if (hint) {
+      hint.textContent = '✓ 已创建';
+      hint.classList.add('copied');
+      setTimeout(() => {
+        hint.textContent = 'KuroCat';
+        hint.classList.remove('copied');
+      }, 1800);
+    }
+  } catch (err) {
+    console.error('Failed to create shortcut:', err);
+    if (hint) {
+      hint.textContent = '失败';
+      setTimeout(() => {
+        hint.textContent = 'KuroCat';
+      }, 1800);
+    }
+  }
+}
+
+async function bootstrap(): Promise<void> {
+  if (isMacPlatform()) {
+    const shortcutBtn = document.getElementById('btn-desktop-shortcut');
+    if (shortcutBtn) shortcutBtn.classList.add('hidden');
+    const lockLbl = document.getElementById('lbl-toggle-lock');
+    if (lockLbl) lockLbl.textContent = '锁定鼠标穿透（Option 解锁）';
+    const lockBtn = document.getElementById('btn-toggle-lock');
+    if (lockBtn) lockBtn.title = '开启后重启保持锁定，按住 Option 或在菜单栏可随时解锁';
+  }
+
+  try {
+    const [loadedSettings, loadedCats, ver] = await Promise.all([
+      invoke<AppSettings>('get_settings'),
+      invoke<CatSkinConfig[]>('get_cats'),
+      invoke<string>('get_app_version'),
+    ]);
+    settings = loadedSettings;
+    if (Array.isArray(loadedCats) && loadedCats.length > 0) {
+      catList = loadedCats;
+    }
+    if (ver) {
+      appVersion = ver;
+    }
+  } catch (err) {
+    console.error('Failed to load menu state:', err);
+  }
+  syncUI();
+  renderVersionLabel();
+  switchTab('appearance');
+
+  const isWin7 = await invoke<boolean>('is_win7_ulw_mode').catch(() => false);
+  if (isWin7) {
+    document.documentElement.classList.add('win7-ulw-mode');
+  }
+
+  document.getElementById('btn-close-menu')?.addEventListener('click', () => closeMenu());
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeMenu();
+  });
+
+  wireFaceTuning();
+
+  if (scaleSliderEl) {
+    scaleSliderEl.addEventListener('pointerdown', () => {
+      sliderDragging = true;
+    });
+    scaleSliderEl.addEventListener('input', () => {
+      sliderDragging = true;
+      const nextScale = Math.max(0.2, Math.min(1.5, Number(scaleSliderEl.value) / 100));
+      updateScaleSliderVisual(nextScale);
+      void invoke('preview_scale', { scale: nextScale });
+    });
+    const commitSliderScale = () => {
+      sliderDragging = false;
+      const nextScale = Math.max(0.2, Math.min(1.5, Number(scaleSliderEl.value) / 100));
+      void applySettingsPatch({ scale: nextScale });
+    };
+    scaleSliderEl.addEventListener('change', commitSliderScale);
+    scaleSliderEl.addEventListener('pointerup', () => {
+      sliderDragging = false;
+    });
+  }
+
+  if (scaleValueEl) {
+    scaleValueEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sliderDragging = false;
+      updateScaleSliderVisual(1.0);
+      void applySettingsPatch({ scale: 1.0 });
+    });
+  }
+
+  menuEl.addEventListener('click', (e) => {
+    const tabBtn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-tab]');
+    if (tabBtn) {
+      const t = tabBtn.dataset.tab;
+      if (t === 'appearance' || t === 'system') {
+        switchTab(t);
+      }
+      return;
+    }
+
+    const target = (e.target as HTMLElement).closest<HTMLElement>(
+      '[data-action], [data-breed], [data-headphonemode], [data-kblayout], [data-kborient], [data-tailmode]',
+    );
+    if (!target) return;
+
+    const headphoneAttr = target.dataset.headphonemode;
+    if (headphoneAttr === 'auto' || headphoneAttr === 'on' || headphoneAttr === 'off') {
+      void applySettingsPatch({ headphoneMode: headphoneAttr });
+      return;
+    }
+
+    const kbLayoutAttr = target.dataset.kblayout;
+    if (kbLayoutAttr === '65' || kbLayoutAttr === '108') {
+      void applySettingsPatch({ keyboardLayout: kbLayoutAttr });
+      return;
+    }
+
+    const kbOrientAttr = target.dataset.kborient;
+    if (kbOrientAttr === 'cat' || kbOrientAttr === 'viewer') {
+      void applySettingsPatch({ keyboardOrientation: kbOrientAttr });
+      return;
+    }
+
+    const tailModeAttr = target.dataset.tailmode;
+    if (
+      tailModeAttr === 'smart' ||
+      tailModeAttr === 'custom' ||
+      tailModeAttr === 'edge' ||
+      tailModeAttr === 'off'
+    ) {
+      void applySettingsPatch({ tailKeyMode: tailModeAttr });
+      return;
+    }
+
+    const breedAttr = target.dataset.breed;
+    if (breedAttr) {
+      void applySettingsPatch({ catBreed: breedAttr });
+      return;
+    }
+
+    switch (target.dataset.action) {
+      case 'reset-face':
+        void applySettingsPatch({ ...DEFAULT_FACE_TUNING });
+        break;
+      case 'toggle-privacy':
+        void applySettingsPatch({ privacyPasswordGuard: !(settings.privacyPasswordGuard !== false) });
+        break;
+      case 'toggle-bubbles':
+        void applySettingsPatch({ showKeyBubbles: !settings.showKeyBubbles });
+        break;
+      case 'toggle-lock':
+        void applySettingsPatch({ clickThroughLocked: !settings.clickThroughLocked });
+        closeMenu();
+        break;
+      case 'toggle-sound':
+        void applySettingsPatch({ soundEnabled: !settings.soundEnabled });
+        break;
+      case 'toggle-top':
+        void applySettingsPatch({ alwaysOnTop: !settings.alwaysOnTop });
+        break;
+      case 'toggle-autostart':
+        void applySettingsPatch({ autostart: !settings.autostart });
+        break;
+      case 'toggle-obs': {
+        const nextObs = !settings.obsEnabled;
+        void applySettingsPatch({
+          obsEnabled: nextObs,
+          obsHidePet: nextObs ? settings.obsHidePet : false,
+        });
+        break;
+      }
+      case 'copy-obs':
+        void copyObsUrl();
+        break;
+      case 'toggle-obs-hide':
+        void applySettingsPatch({ obsHidePet: !settings.obsHidePet });
+        if (!settings.obsHidePet) {
+          closeMenu();
+        }
+        break;
+      case 'toggle-mcp':
+        void applySettingsPatch({ mcpEnabled: !settings.mcpEnabled });
+        break;
+      case 'copy-mcp':
+        void copyMcpConfig();
+        break;
+      case 'open-tail-picker':
+        void invoke('open_tail_picker_from_menu');
+        break;
+      case 'desktop-shortcut':
+        void createDesktopShortcut();
+        break;
+      case 'reset-pos':
+        void invoke('reset_position');
+        closeMenu();
+        break;
+      case 'quit':
+        void invoke('quit_app');
+        break;
+    }
+  });
+
+  await listen<AppSettings>('kuro-settings', (ev) => {
+    settings = ev.payload;
+    syncUI();
+  });
+
+  await listen<CatSkinConfig[]>('kuro-cats', (ev) => {
+    if (Array.isArray(ev.payload) && ev.payload.length > 0) {
+      catList = ev.payload;
+      syncUI();
+    }
+  });
+
+  await listen('kuro-menu-opened', async () => {
+    try {
+      const [latestSettings, latestCats] = await Promise.all([
+        invoke<AppSettings>('get_settings'),
+        invoke<CatSkinConfig[]>('get_cats'),
+      ]);
+      settings = latestSettings;
+      if (Array.isArray(latestCats) && latestCats.length > 0) {
+        catList = latestCats;
+      }
+      syncUI();
+      renderVersionLabel();
+      if (tabBodyEl) tabBodyEl.scrollTop = 0;
+    } catch {}
+  });
+}
+
+void bootstrap();
