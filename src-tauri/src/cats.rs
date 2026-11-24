@@ -24,7 +24,6 @@ fn default_opacity() -> f64 {
     0.85
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
 /// Per-cat face/ear tuning snapshot: switching cats swaps the whole look.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -52,6 +51,7 @@ impl Default for CatFaceTuning {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CatSkinConfig {
     pub id: String,
