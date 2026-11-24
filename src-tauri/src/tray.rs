@@ -361,7 +361,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                 let _ = mt.set_checked(s.mcp_enabled);
                 let active_breed_id = format!("breed_{}", s.cat_breed);
                 for b in &breed_sync {
-                    let _ = b.set_checked(b.id().as_str() == active_breed_id);
+                    let _ = b.set_checked(b.id().0 == active_breed_id);
                 }
             }
         });
