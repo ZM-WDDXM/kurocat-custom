@@ -143,7 +143,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "update_settings",
-            "description": "Update KuroCat desktop pet settings live (scale 0.2-1.5, faceWidth/cheekFull/crownLift/earLift/earSpread/earScale/earAngle for face & ear tuning, showKeyBubbles, soundEnabled, alwaysOnTop, clickThroughLocked, catBreed, headphoneMode auto|on|off, keyboardLayout 65|108, keyboardOrientation cat|viewer, tailKeyMode smart|custom|edge|off, tailKeyIds string[], autostart).",
+            "description": "Update KuroCat desktop pet settings live (scale 0.2-1.5, faceWidth/cheekFull/crownLift/earLift/earSpread/earScale for face & ear tuning, showKeyBubbles, soundEnabled, alwaysOnTop, clickThroughLocked, catBreed, headphoneMode auto|on|off, keyboardLayout 65|108, keyboardOrientation cat|viewer, tailKeyMode smart|custom|edge|off, tailKeyIds string[], autostart).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -154,7 +154,6 @@ fn tool_definitions() -> Value {
                     "earLift": { "type": "number", "minimum": -6, "maximum": 6, "description": "Ear height offset in body units (0 = default)." },
                     "earSpread": { "type": "number", "minimum": -4, "maximum": 4, "description": "Ear spread offset in body units (0 = default, positive = wider)." },
                     "earScale": { "type": "number", "minimum": 0.85, "maximum": 1.15, "description": "Ear size multiplier (1 = default)." },
-                    "earAngle": { "type": "number", "minimum": -10, "maximum": 10, "description": "Manual ear tilt in degrees (positive = tips lean outward)." },
                     "headphoneMode": { "type": "string", "enum": ["auto", "on", "off"], "description": "Gaming headset mode: 'auto' (automatically wears headphones when a PC game is active), 'on' (always on), or 'off'." },
                     "scale": { "type": "number", "minimum": 0.2, "maximum": 1.5 },
                     "keyboardLayout": { "type": "string", "enum": ["65", "108"] },
@@ -310,9 +309,6 @@ fn execute_tool(name: &str, args: &Value, on_change: &dyn Fn()) -> Value {
             }
             if let Some(v) = args.get("earScale").and_then(|v| v.as_f64()) {
                 s.ear_scale = v.clamp(0.85, 1.15);
-            }
-            if let Some(v) = args.get("earAngle").and_then(|v| v.as_f64()) {
-                s.ear_angle = v.clamp(-10.0, 10.0);
             }
             if let Some(hm) = args.get("headphoneMode").and_then(|v| v.as_str()) {
                 s.headphone_mode = crate::config::normalize_headphone_mode(hm);

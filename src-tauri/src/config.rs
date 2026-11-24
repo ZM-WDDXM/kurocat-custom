@@ -210,7 +210,7 @@ impl Default for AppSettings {
             ear_lift: 0.0,
             ear_spread: 0.0,
             ear_scale: default_ear_scale(),
-            ear_angle: 0.0,
+            ear_angle: 10.0,
             headphone_mode: default_headphone_mode(),
         }
     }
@@ -224,7 +224,7 @@ pub fn clamp_face_tuning(s: &mut AppSettings) {
     s.ear_lift = s.ear_lift.clamp(-6.0, 6.0);
     s.ear_spread = s.ear_spread.clamp(-4.0, 4.0);
     s.ear_scale = s.ear_scale.clamp(0.85, 1.15);
-    s.ear_angle = s.ear_angle.clamp(-10.0, 10.0);
+    s.ear_angle = 10.0; // fixed outward ear tilt, no longer adjustable
 }
 
 pub fn app_data_dir() -> PathBuf {

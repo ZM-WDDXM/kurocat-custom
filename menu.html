@@ -41,7 +41,6 @@
               <label class="tune-item"><span>耳高<b id="tune-ear-lift-v">0</b></span><input type="range" class="scale-slider" id="tune-ear-lift" min="-6" max="6" step="0.5" value="0" /></label>
               <label class="tune-item"><span>耳距<b id="tune-ear-spread-v">0</b></span><input type="range" class="scale-slider" id="tune-ear-spread" min="-4" max="4" step="0.5" value="0" /></label>
               <label class="tune-item"><span>耳大<b id="tune-ear-scale-v">100%</b></span><input type="range" class="scale-slider" id="tune-ear-scale" min="85" max="115" step="1" value="100" /></label>
-              <label class="tune-item"><span>耳倾角<b id="tune-ear-angle-v">0</b></span><input type="range" class="scale-slider" id="tune-ear-angle" min="-10" max="10" step="0.5" value="0" /></label>
             </div>
           </div>
 
@@ -80,6 +79,29 @@
               <button class="kb-pill active" data-headphonemode="off" type="button" title="不戴耳机">关闭</button>
               <button class="kb-pill" data-headphonemode="auto" type="button" title="检测到玩游戏时自动戴上电竞耳机，退出后自动摘下">🎮 游戏自动</button>
               <button class="kb-pill" data-headphonemode="on" type="button" title="随时一直戴着电竞耳机">🎧 常戴</button>
+            </div>
+          </div>
+
+          <div class="menu-scale-row">
+            <div class="scale-header">
+              <span class="menu-scale-label">尺寸缩放</span>
+              <button class="scale-value-btn" id="scale-value" type="button" title="点击复位 100%">100%</button>
+            </div>
+            <div class="scale-slider-wrap">
+              <input
+                type="range"
+                id="scale-slider"
+                class="scale-slider"
+                min="20"
+                max="150"
+                step="1"
+                value="100"
+              />
+              <div class="scale-ticks">
+                <span>20%</span>
+                <span class="scale-tick-mid">100%</span>
+                <span>150%</span>
+              </div>
             </div>
           </div>
 
@@ -136,29 +158,6 @@
               <span>🐾 在键盘上点选尾巴按键</span>
               <span class="menu-hint" id="tail-keys-count">4 键</span>
             </button>
-          </div>
-
-          <div class="menu-scale-row">
-            <div class="scale-header">
-              <span class="menu-scale-label">尺寸缩放</span>
-              <button class="scale-value-btn" id="scale-value" type="button" title="点击复位 100%">100%</button>
-            </div>
-            <div class="scale-slider-wrap">
-              <input
-                type="range"
-                id="scale-slider"
-                class="scale-slider"
-                min="20"
-                max="150"
-                step="1"
-                value="100"
-              />
-              <div class="scale-ticks">
-                <span>20%</span>
-                <span class="scale-tick-mid">100%</span>
-                <span>150%</span>
-              </div>
-            </div>
           </div>
 
           <div class="menu-sep"></div>

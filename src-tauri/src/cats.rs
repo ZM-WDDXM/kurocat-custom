@@ -46,7 +46,7 @@ impl Default for CatFaceTuning {
             ear_lift: 0.0,
             ear_spread: 0.0,
             ear_scale: 1.0,
-            ear_angle: 0.0,
+            ear_angle: 10.0,
         }
     }
 }

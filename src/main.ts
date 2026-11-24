@@ -186,7 +186,6 @@ const FACE_TUNE_SPECS: Array<{ key: keyof FaceTuning; inputId: string; valueId: 
   { key: 'earLift', inputId: 'tune-ear-lift', valueId: 'tune-ear-lift-v', factor: 1 },
   { key: 'earSpread', inputId: 'tune-ear-spread', valueId: 'tune-ear-spread-v', factor: 1 },
   { key: 'earScale', inputId: 'tune-ear-scale', valueId: 'tune-ear-scale-v', factor: 100 },
-  { key: 'earAngle', inputId: 'tune-ear-angle', valueId: 'tune-ear-angle-v', factor: 1 },
 ];
 
 function faceTuningFromSettings(s: AppSettings): FaceTuning {

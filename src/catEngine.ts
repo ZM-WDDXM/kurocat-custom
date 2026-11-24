@@ -36,7 +36,7 @@ export const DEFAULT_FACE_TUNING: FaceTuning = {
   earLift: 0,
   earSpread: 0,
   earScale: 1,
-  earAngle: 0,
+  earAngle: 10,
 };
 
 export type KeyboardOrientation = 'cat' | 'viewer';
@@ -688,7 +688,7 @@ export class KuroCatEngine {
       earLift: Math.min(6, Math.max(-6, t.earLift)),
       earSpread: Math.min(4, Math.max(-4, t.earSpread)),
       earScale: Math.min(1.15, Math.max(0.85, t.earScale)),
-      earAngle: Math.min(10, Math.max(-10, t.earAngle ?? 0)),
+      earAngle: 10, // fixed outward tilt; no longer user-adjustable
     };
     this.wakeRendering();
   }
