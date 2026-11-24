@@ -198,6 +198,8 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
     vec![
         CatSkinConfig {
             face_tuning: None,
+            scarf_color: None,
+            scarf_style: None,
             rmb_color: None,
             id: "black".to_string(),
             name: "小黑猫".to_string(),
@@ -242,6 +244,8 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
         },
         CatSkinConfig {
             face_tuning: None,
+            scarf_color: None,
+            scarf_style: None,
             rmb_color: None,
             id: "ragdoll".to_string(),
             name: "布偶猫".to_string(),
@@ -286,6 +290,8 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
         },
         CatSkinConfig {
             face_tuning: None,
+            scarf_color: None,
+            scarf_style: None,
             rmb_color: None,
             id: "orange-tabby".to_string(),
             name: "大橘猫".to_string(),
@@ -330,6 +336,8 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
         },
         CatSkinConfig {
             face_tuning: None,
+            scarf_color: None,
+            scarf_style: None,
             rmb_color: None,
             id: "calico".to_string(),
             name: "三花猫".to_string(),
@@ -374,6 +382,8 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
         },
         CatSkinConfig {
             face_tuning: None,
+            scarf_color: None,
+            scarf_style: None,
             rmb_color: None,
             id: "tuxedo".to_string(),
             name: "奶牛猫".to_string(),
@@ -418,6 +428,8 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
         },
         CatSkinConfig {
             face_tuning: None,
+            scarf_color: None,
+            scarf_style: None,
             rmb_color: None,
             id: "siamese".to_string(),
             name: "暹罗猫".to_string(),
