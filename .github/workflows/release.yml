@@ -28,7 +28,7 @@ permissions:
 
 jobs:
   build-windows:
-    if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.linux_only || inputs.macos_only || inputs.windows_only)) }}
+    if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.linux_only || inputs.macos_only)) }}
     runs-on: windows-latest
     steps:
       - name: Checkout repository
