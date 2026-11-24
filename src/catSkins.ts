@@ -71,7 +71,8 @@ export interface CatSkinConfig {
   accentSideColor?: string;
   /** Mouse right-click highlight override (falls back to auto complementary colour). */
   rmbColor?: string;
-  scarfColor?: string;
+  scarfColor?: string | null;
+  scarfStyle?: 'ring' | 'flap';
   /** Saved face/ear tuning for this cat; switching cats loads this. */
   faceTuning?: CatFaceTuningData | null;
 
@@ -120,6 +121,7 @@ export interface ResolvedSkin {
   accentSideColor: string;
   rmbColor: string | null;
   scarfColor: string | null;
+  scarfStyle: 'ring' | 'flap';
   spots: CatSpot[];
 }
 
@@ -201,6 +203,7 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
     accentSideColor: raw.accentSideColor || '#8cb014',
     rmbColor: raw.rmbColor?.trim() || null,
     scarfColor: raw.scarfColor?.trim() || null,
+    scarfStyle: raw.scarfStyle === 'flap' ? 'flap' : 'ring',
     spots: Array.isArray(raw.spots) ? raw.spots : [],
   };
 }

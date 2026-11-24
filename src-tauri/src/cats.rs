@@ -152,6 +152,12 @@ pub struct CatSkinConfig {
     #[serde(default)]
     pub rmb_color: Option<String>,
 
+    // Knit collar / scarf: None = no scarf; style "ring" | "flap"
+    #[serde(default)]
+    pub scarf_color: Option<String>,
+    #[serde(default)]
+    pub scarf_style: Option<String>,
+
     // Saved face/ear tuning for this cat (None = renderer defaults)
     #[serde(default)]
     pub face_tuning: Option<CatFaceTuning>,
@@ -497,6 +503,8 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
             accent_color: Some("#a58bd6".to_string()),
             accent_side_color: Some("#7a63b8".to_string()),
             spots: vec![],
+            scarf_color: Some("#5b4fa8".to_string()),
+            scarf_style: Some("ring".to_string()),
         },
     ]
 }

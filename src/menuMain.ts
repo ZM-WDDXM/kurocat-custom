@@ -297,7 +297,8 @@ type CatColorField =
   | 'eyeColorTop'
   | 'accentColor'
   | 'rmbColor'
-  | 'bellyBibColor';
+  | 'bellyBibColor'
+  | 'scarfColor';
 
 const COLOR_SPECS: Array<{ inputId: string; field: CatColorField }> = [
   { inputId: 'col-fur', field: 'furColor' },
@@ -308,6 +309,7 @@ const COLOR_SPECS: Array<{ inputId: string; field: CatColorField }> = [
   { inputId: 'col-accent', field: 'accentColor' },
   { inputId: 'col-rmb', field: 'rmbColor' },
   { inputId: 'col-belly', field: 'bellyBibColor' },
+  { inputId: 'col-scarf', field: 'scarfColor' },
 ];
 
 // Preset cats can be fully reset (colours + tuning snap back to factory look);
@@ -522,6 +524,26 @@ function wireCatColors(): void {
   });
 }
 
+function wireScarfStyle(): void {
+  const DEFAULT_SCARF = '#5b4fa8';
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-scarf]')) {
+    btn.addEventListener('click', () => {
+      const cat = getActiveCat();
+      if (!cat) return;
+      const mode = btn.dataset.scarf;
+      if (mode === 'off') {
+        void saveActiveCat({ scarfColor: null });
+        void emit('kuro-cat-preview', { id: cat.id, patch: { scarfColor: null } });
+      } else {
+        const patch = { scarfStyle: mode as 'ring' | 'flap', scarfColor: cat.scarfColor || DEFAULT_SCARF };
+        void saveActiveCat(patch);
+        void emit('kuro-cat-preview', { id: cat.id, patch });
+      }
+      syncCatColorUI();
+    });
+  }
+}
+
 function syncCatColorUI(): void {
   const cat = getActiveCat();
   for (const spec of COLOR_SPECS) {
@@ -529,6 +551,10 @@ function syncCatColorUI(): void {
     if (!swatch) continue;
     const v = cat ? (cat[spec.field] as string | undefined) || '' : '';
     swatch.style.background = /^#[0-9a-fA-F]{6}$/.test(v) ? v : '#c8c8c8';
+  }
+  const style = cat && cat.scarfColor ? cat.scarfStyle || 'ring' : 'off';
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-scarf]')) {
+    btn.classList.toggle('active', btn.dataset.scarf === style);
   }
   const resetBtn = document.querySelector<HTMLButtonElement>('[data-action="reset-face"]');
   if (resetBtn) {
@@ -697,6 +723,7 @@ async function bootstrap(): Promise<void> {
 
   wireFaceTuning();
   wireCatColors();
+  wireScarfStyle();
   wireCatSave();
 
   if (scaleSliderEl) {
