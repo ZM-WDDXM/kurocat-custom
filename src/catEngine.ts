@@ -3456,7 +3456,12 @@ export class KuroCatEngine {
       // TEMPLE_ROUND here rounds that stretch out into an arc; the ears sit at
       // EAR_BASE_X so their base stays flush on the new contour.
       hw += TEMPLE_ROUND * Math.exp(-(((slice.t - 0.175) / 0.058) ** 2));
-      if (slice.t <= 0.42) hw *= tune.faceWidth;
+      // faceWidth: full effect across the head, then smoothly released across the
+      // neck (0.40 -> 0.52) with a smoothstep, so the head→shoulder junction stays
+      // one continuous arc. A hard cutoff here used to leave a ledge exactly where
+      // the scaled head region met the unscaled body slices.
+      const fwRel = Math.min(1, Math.max(0, (slice.t - 0.4) / 0.12));
+      hw *= 1 + (tune.faceWidth - 1) * (1 - fwRel * fwRel * (3 - 2 * fwRel));
       // Cheek fullness: one broad dome centred just under the eye line, released
       // over a long stretch instead of snapping off at the jaw. The slow release is
       // what turns this from "two visible steps" into a continuous cheek arc, and

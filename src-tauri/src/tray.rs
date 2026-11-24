@@ -136,25 +136,24 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
         &[&obs_toggle, &obs_hide_pet, &obs_open_browser],
     )?;
 
-    let breed_black = MenuItem::with_id(app, "breed_black", "经典小黑猫", true, None::<&str>)?;
-    let breed_ragdoll = MenuItem::with_id(app, "breed_ragdoll", "暖奶茶布偶猫", true, None::<&str>)?;
-    let breed_orange = MenuItem::with_id(app, "breed_orange", "大橘猫（虎斑）", true, None::<&str>)?;
-    let breed_calico = MenuItem::with_id(app, "breed_calico", "三花猫", true, None::<&str>)?;
-    let breed_tuxedo = MenuItem::with_id(app, "breed_tuxedo", "奶牛猫", true, None::<&str>)?;
-    let breed_siamese = MenuItem::with_id(app, "breed_siamese", "暹罗猫", true, None::<&str>)?;
-    let breed_menu = Submenu::with_items(
-        app,
-        "角色外观",
-        true,
-        &[
-            &breed_black,
-            &breed_ragdoll,
-            &breed_orange,
-            &breed_calico,
-            &breed_tuxedo,
-            &breed_siamese,
-        ],
-    )?;
+    // Dynamic cat list straight from all_cats(): same names as the UI menu,
+    // includes saved custom cats, checkmark follows the active breed.
+    let cat_entries = crate::cats::all_cats();
+    let mut breed_items: Vec<CheckMenuItem<tauri::Wry>> = Vec::with_capacity(cat_entries.len());
+    for cat in &cat_entries {
+        let item = CheckMenuItem::with_id(
+            app,
+            format!("breed_{}", cat.id),
+            cat.name.clone(),
+            true,
+            cat.id == initial.cat_breed,
+            None::<&str>,
+        )?;
+        breed_items.push(item);
+    }
+    let breed_refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> =
+        breed_items.iter().map(|i| i as &dyn tauri::menu::IsMenuItem<tauri::Wry>).collect();
+    let breed_menu = Submenu::with_items(app, "角色外观", true, &breed_refs)?;
 
     let scale_25 = MenuItem::with_id(app, "scale_25", "25%（迷你）", true, None::<&str>)?;
     let scale_50 = MenuItem::with_id(app, "scale_50", "50%（小巧）", true, None::<&str>)?;
@@ -348,6 +347,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
         let ot = obs_toggle.clone();
         let oh = obs_hide_pet.clone();
         let mt = mcp_toggle.clone();
+        let breed_sync = breed_items.clone();
         app.listen("kuro-settings", move |ev| {
             if let Ok(s) = serde_json::from_str::<AppSettings>(ev.payload()) {
                 let _ = ct.set_checked(s.click_through_locked);
@@ -359,6 +359,10 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                 let _ = ot.set_checked(s.obs_enabled);
                 let _ = oh.set_checked(s.obs_enabled && s.obs_hide_pet);
                 let _ = mt.set_checked(s.mcp_enabled);
+                let active_breed_id = format!("breed_{}", s.cat_breed);
+                for b in &breed_sync {
+                    let _ = b.set_checked(b.id().as_str() == active_breed_id);
+                }
             }
         });
     }
@@ -574,12 +578,9 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                     let _ = mcp_toggle.set_checked(enabled);
                     let _ = app.emit("kuro-settings", s.clone());
                 }
-                "breed_black" => apply_breed_and_save(app, "black"),
-                "breed_ragdoll" => apply_breed_and_save(app, "ragdoll"),
-                "breed_orange" => apply_breed_and_save(app, "orange-tabby"),
-                "breed_calico" => apply_breed_and_save(app, "calico"),
-                "breed_tuxedo" => apply_breed_and_save(app, "tuxedo"),
-                "breed_siamese" => apply_breed_and_save(app, "siamese"),
+                id if id.starts_with("breed_") => {
+                    apply_breed_and_save(app, &id["breed_".len()..]);
+                }
                 "scale_25" => apply_scale_and_save(app, 0.25),
                 "scale_50" => apply_scale_and_save(app, 0.5),
                 "scale_75" => apply_scale_and_save(app, 0.75),

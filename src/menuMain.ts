@@ -206,8 +206,7 @@ function renderBreedPills(): void {
     btn.type = 'button';
     btn.className = 'breed-pill';
     btn.dataset.breed = cat.id;
-    const emoji = cat.emoji ? `${cat.emoji} ` : '🐱 ';
-    btn.textContent = `${emoji}${cat.name}`;
+    btn.textContent = cat.name;
     const accent = cat.accentColor || (cat.id === 'ragdoll' ? '#7ac7ff' : '#c8f538');
     btn.style.setProperty('--pill-accent', accent);
     btn.classList.toggle('active', cat.id === settings.catBreed);
@@ -284,15 +283,24 @@ function syncUI(): void {
 
   const headerEl = document.getElementById('menu-header');
   if (headerEl && activeCat) {
-    const emoji = activeCat.emoji || '🐱';
-    headerEl.textContent = `${emoji} KuroCat ${activeCat.name}`;
+    headerEl.textContent = `KuroCat ${activeCat.name}`;
     headerEl.style.color = activeCat.accentColor || '#c8f538';
   }
 }
 
 
 // ---------- Cat colour customisation & named save ----------
-const COLOR_SPECS: Array<{ inputId: string; field: 'furColor' | 'earOuterColor' | 'earInnerColor' | 'earTipColor' | 'eyeColorTop' | 'accentColor' | 'rmbColor' }> = [
+type CatColorField =
+  | 'furColor'
+  | 'earOuterColor'
+  | 'earInnerColor'
+  | 'earTipColor'
+  | 'eyeColorTop'
+  | 'accentColor'
+  | 'rmbColor'
+  | 'bellyBibColor';
+
+const COLOR_SPECS: Array<{ inputId: string; field: CatColorField }> = [
   { inputId: 'col-fur', field: 'furColor' },
   { inputId: 'col-ear-outer', field: 'earOuterColor' },
   { inputId: 'col-ear-inner', field: 'earInnerColor' },
@@ -300,7 +308,12 @@ const COLOR_SPECS: Array<{ inputId: string; field: 'furColor' | 'earOuterColor' 
   { inputId: 'col-eye', field: 'eyeColorTop' },
   { inputId: 'col-accent', field: 'accentColor' },
   { inputId: 'col-rmb', field: 'rmbColor' },
+  { inputId: 'col-belly', field: 'bellyBibColor' },
 ];
+
+// Preset cats can be fully reset (colours + tuning snap back to factory look);
+// user-saved custom cats have no factory look, so reset stays disabled for them.
+const PRESET_CAT_IDS = new Set(['black', 'ragdoll', 'orange-tabby', 'calico', 'tuxedo', 'siamese', 'xiaopaofu']);
 
 function getActiveCat(): CatSkinConfig | null {
   return catList.find((c) => c.id === settings.catBreed) ?? catList[0] ?? null;
@@ -316,29 +329,218 @@ async function saveActiveCat(patch: Partial<CatSkinConfig>): Promise<void> {
   }
 }
 
+function hexToHsv(hex: string): { h: number; s: number; v: number } {
+  const m = /^#?([0-9a-fA-F]{6})$/.exec(hex.trim());
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  if (m) {
+    const n = parseInt(m[1], 16);
+    r = ((n >> 16) & 255) / 255;
+    g = ((n >> 8) & 255) / 255;
+    b = (n & 255) / 255;
+  }
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  if (d > 0) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  return { h, s: max === 0 ? 0 : d / max, v: max };
+}
+
+function hsvToHex(h: number, s: number, v: number): string {
+  const c = v * s;
+  const hp = (h % 360) / 60;
+  const x = c * (1 - Math.abs((hp % 2) - 1));
+  let rgb: [number, number, number];
+  if (hp < 1) rgb = [c, x, 0];
+  else if (hp < 2) rgb = [x, c, 0];
+  else if (hp < 3) rgb = [0, c, x];
+  else if (hp < 4) rgb = [0, x, c];
+  else if (hp < 5) rgb = [x, 0, c];
+  else rgb = [c, 0, x];
+  const m = v - c;
+  const to = (n: number) => Math.round((n + m) * 255).toString(16).padStart(2, '0');
+  return `#${to(rgb[0])}${to(rgb[1])}${to(rgb[2])}`;
+}
+
+// In-panel HSV picker: a small popover anchored under the swatch, always
+// rendered inside the menu window so it can never spill out and cover the pet.
+const picker: {
+  field: CatColorField | null;
+  swatch: HTMLElement | null;
+  hsv: { h: number; s: number; v: number };
+} = { field: null, swatch: null, hsv: { h: 0, s: 0, v: 0 } };
+
+function pickerHex(): string {
+  return hsvToHex(picker.hsv.h, picker.hsv.s, picker.hsv.v);
+}
+
+function drawPickerSv(): void {
+  const canvas = document.getElementById('color-sv') as HTMLCanvasElement | null;
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const w = canvas.width;
+  const h = canvas.height;
+  const grad = ctx.createLinearGradient(0, 0, w, 0);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(1, hsvToHex(picker.hsv.h, 1, 1));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+  const dark = ctx.createLinearGradient(0, 0, 0, h);
+  dark.addColorStop(0, 'rgba(0,0,0,0)');
+  dark.addColorStop(1, '#000000');
+  ctx.fillStyle = dark;
+  ctx.fillRect(0, 0, w, h);
+  const px = picker.hsv.s * w;
+  const py = (1 - picker.hsv.v) * h;
+  ctx.beginPath();
+  ctx.arc(px, py, 6.5, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(px, py, 5, 0, Math.PI * 2);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
+
+function applyPickerColor(commit: boolean): void {
+  if (!picker.field) return;
+  const hex = pickerHex();
+  if (picker.swatch) picker.swatch.style.background = hex;
+  const hexInput = document.getElementById('color-hex') as HTMLInputElement | null;
+  if (hexInput) hexInput.value = hex;
+  const cat = getActiveCat();
+  if (cat) {
+    void emit('kuro-cat-preview', { id: cat.id, patch: { [picker.field]: hex } });
+  }
+  if (commit) {
+    void saveActiveCat({ [picker.field]: hex } as Partial<CatSkinConfig>);
+  }
+}
+
+function openPicker(spec: { inputId: string; field: CatColorField }, swatch: HTMLElement): void {
+  picker.field = spec.field;
+  picker.swatch = swatch;
+  const cat = getActiveCat();
+  const v = cat ? (cat[spec.field] as string | undefined) || '' : '';
+  picker.hsv = hexToHsv(/^#[0-9a-fA-F]{6}$/.test(v) ? v : '#c8c8c8');
+  const pop = document.getElementById('color-pop');
+  if (pop) pop.hidden = false;
+  const hue = document.getElementById('color-hue') as HTMLInputElement | null;
+  if (hue) hue.value = String(Math.round(picker.hsv.h));
+  drawPickerSv();
+  applyPickerColor(false);
+}
+
+function closePicker(commit: boolean): void {
+  if (!picker.field) return;
+  if (commit) applyPickerColor(true);
+  picker.field = null;
+  picker.swatch = null;
+  const pop = document.getElementById('color-pop');
+  if (pop) pop.hidden = true;
+}
+
 function wireCatColors(): void {
+  const pop = document.getElementById('color-pop');
   for (const spec of COLOR_SPECS) {
-    const input = document.getElementById(spec.inputId) as HTMLInputElement | null;
-    if (!input) continue;
-    input.addEventListener('input', () => {
-      const cat = getActiveCat();
-      if (!cat) return;
-      void emit('kuro-cat-preview', { id: cat.id, patch: { [spec.field]: input.value } });
-    });
-    input.addEventListener('change', () => {
-      void saveActiveCat({ [spec.field]: input.value } as Partial<CatSkinConfig>);
+    const swatch = document.getElementById(spec.inputId);
+    if (!swatch) continue;
+    swatch.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (picker.field === spec.field) {
+        closePicker(true);
+        return;
+      }
+      openPicker(spec, swatch as HTMLElement);
     });
   }
+
+  const canvas = document.getElementById('color-sv') as HTMLCanvasElement | null;
+  if (canvas) {
+    const pickAt = (e: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      picker.hsv.s = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+      picker.hsv.v = Math.min(1, Math.max(0, 1 - (e.clientY - rect.top) / rect.height));
+      drawPickerSv();
+      applyPickerColor(false);
+    };
+    canvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      canvas.setPointerCapture(e.pointerId);
+      pickAt(e);
+      const move = (ev: PointerEvent) => pickAt(ev);
+      const up = () => {
+        canvas.removeEventListener('pointermove', move);
+        canvas.removeEventListener('pointerup', up);
+        applyPickerColor(true);
+      };
+      canvas.addEventListener('pointermove', move);
+      canvas.addEventListener('pointerup', up);
+    });
+  }
+
+  const hue = document.getElementById('color-hue') as HTMLInputElement | null;
+  hue?.addEventListener('input', () => {
+    picker.hsv.h = Number(hue.value);
+    drawPickerSv();
+    applyPickerColor(false);
+  });
+  hue?.addEventListener('change', () => applyPickerColor(true));
+
+  const hexInput = document.getElementById('color-hex') as HTMLInputElement | null;
+  hexInput?.addEventListener('change', () => {
+    const v = hexInput.value.trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(v)) {
+      picker.hsv = hexToHsv(v);
+      const hueEl = document.getElementById('color-hue') as HTMLInputElement | null;
+      if (hueEl) hueEl.value = String(Math.round(picker.hsv.h));
+      drawPickerSv();
+      applyPickerColor(true);
+    } else {
+      hexInput.value = pickerHex();
+    }
+  });
+
+  document.getElementById('color-close')?.addEventListener('click', () => closePicker(true));
+
+  document.getElementById('context-menu')?.addEventListener('click', (e) => {
+    if (!picker.field || !pop || pop.hidden) return;
+    const t = e.target as HTMLElement;
+    if (!pop.contains(t) && !t.closest('.color-swatch')) {
+      closePicker(true);
+    }
+  });
 }
 
 function syncCatColorUI(): void {
   const cat = getActiveCat();
-  if (!cat) return;
   for (const spec of COLOR_SPECS) {
-    const input = document.getElementById(spec.inputId) as HTMLInputElement | null;
-    if (!input) continue;
-    const v = (cat[spec.field] as string | undefined) || '';
-    input.value = /^#[0-9a-fA-F]{6}$/.test(v) ? v : '#c8c8c8';
+    const swatch = document.getElementById(spec.inputId);
+    if (!swatch) continue;
+    const v = cat ? (cat[spec.field] as string | undefined) || '' : '';
+    swatch.style.background = /^#[0-9a-fA-F]{6}$/.test(v) ? v : '#c8c8c8';
+  }
+  const resetBtn = document.querySelector<HTMLButtonElement>('[data-action="reset-face"]');
+  if (resetBtn) {
+    const isPreset = Boolean(cat && PRESET_CAT_IDS.has(cat.id));
+    resetBtn.disabled = !isPreset;
+    resetBtn.title = isPreset
+      ? '恢复这只猫的默认脸型与颜色'
+      : '自定义猫没有出厂外观，复位不可用（可删除后重新挑选预设）';
+  }
+  if (picker.field) {
+    drawPickerSv();
   }
 }
 
@@ -579,15 +781,18 @@ async function bootstrap(): Promise<void> {
     }
 
     switch (target.dataset.action) {
-      case 'reset-face':
+      case 'reset-face': {
+        // Preset cats: drop the stored override (colours & pattern fall back to
+        // the factory preset) and snap the global face sliders to defaults.
+        // Custom cats: button is disabled in syncCatColorUI, this is a guard.
+        const cat = getActiveCat();
+        if (!cat || !PRESET_CAT_IDS.has(cat.id)) break;
         void (async () => {
+          await invoke('delete_cat', { id: cat.id }).catch(() => undefined);
           await applySettingsPatch({ ...DEFAULT_FACE_TUNING });
-          const cat = getActiveCat();
-          if (cat) {
-            await invoke('save_cat', { cat: { ...cat, faceTuning: { ...DEFAULT_FACE_TUNING } } });
-          }
         })();
         break;
+      }
       case 'toggle-privacy':
         void applySettingsPatch({ privacyPasswordGuard: !(settings.privacyPasswordGuard !== false) });
         break;

@@ -8,7 +8,7 @@
   <body class="menu-window-body">
     <div id="context-menu" class="context-menu floating-side-menu tab-menu-layout">
       <div class="menu-header-row">
-        <div class="menu-header" id="menu-header">🐈‍⬛ KuroCat 小黑猫</div>
+        <div class="menu-header" id="menu-header">KuroCat 小黑猫</div>
         <button class="menu-close-btn" id="btn-close-menu" type="button" title="关闭菜单 (Esc)">×</button>
       </div>
 
@@ -17,7 +17,7 @@
           🐱 外观与互动
         </button>
         <button class="menu-tab-btn" data-tab="system" type="button" role="tab" aria-selected="false">
-          ⚙️ 键盘·OBS·系统
+          ⚙️ 高级设置
         </button>
       </div>
 
@@ -49,14 +49,23 @@
             <div class="scale-header">
               <span class="menu-scale-label">花色自定义</span>
             </div>
-            <div class="color-grid">
-              <label class="color-item"><input type="color" id="col-fur" value="#141314" /><span>毛色</span></label>
-              <label class="color-item"><input type="color" id="col-eye" value="#d4f044" /><span>眼睛</span></label>
-              <label class="color-item"><input type="color" id="col-ear-outer" value="#c8c8c8" /><span>耳外</span></label>
-              <label class="color-item"><input type="color" id="col-ear-inner" value="#f9c8ce" /><span>耳内</span></label>
-              <label class="color-item"><input type="color" id="col-ear-tip" value="#c8c8c8" /><span>耳尖</span></label>
-              <label class="color-item"><input type="color" id="col-accent" value="#c8f538" /><span>键盘</span></label>
-              <label class="color-item"><input type="color" id="col-rmb" value="#ff7b3b" /><span>右键</span></label>
+            <div class="color-grid" id="color-grid">
+              <label class="color-item"><button type="button" class="color-swatch" id="col-fur" data-field="furColor" title="毛色"></button><span>毛色</span></label>
+              <label class="color-item"><button type="button" class="color-swatch" id="col-eye" data-field="eyeColorTop" title="眼睛"></button><span>眼睛</span></label>
+              <label class="color-item"><button type="button" class="color-swatch" id="col-ear-outer" data-field="earOuterColor" title="耳外"></button><span>耳外</span></label>
+              <label class="color-item"><button type="button" class="color-swatch" id="col-ear-inner" data-field="earInnerColor" title="耳内"></button><span>耳内</span></label>
+              <label class="color-item"><button type="button" class="color-swatch" id="col-ear-tip" data-field="earTipColor" title="耳尖"></button><span>耳尖</span></label>
+              <label class="color-item"><button type="button" class="color-swatch" id="col-accent" data-field="accentColor" title="鼠标左键"></button><span>鼠标左键</span></label>
+              <label class="color-item"><button type="button" class="color-swatch" id="col-rmb" data-field="rmbColor" title="右键"></button><span>右键</span></label>
+              <label class="color-item"><button type="button" class="color-swatch" id="col-belly" data-field="bellyBibColor" title="肚皮"></button><span>肚皮</span></label>
+            </div>
+            <div class="color-pop" id="color-pop" hidden>
+              <canvas id="color-sv" width="188" height="118"></canvas>
+              <input type="range" class="scale-slider color-hue" id="color-hue" min="0" max="360" step="1" value="0" />
+              <div class="color-pop-row">
+                <input type="text" class="color-hex" id="color-hex" maxlength="7" spellcheck="false" />
+                <button type="button" class="kb-pill" id="color-close">完成</button>
+              </div>
             </div>
             <div class="cat-save-row">
               <input type="text" id="cat-name-input" class="cat-name-input" placeholder="给这只猫起个名字…" maxlength="16" />
@@ -95,10 +104,6 @@
           <button class="menu-item" data-action="toggle-top">
             <span>始终置顶显示</span>
             <span class="menu-check" id="chk-top">✓</span>
-          </button>
-          <button class="menu-item" data-action="toggle-autostart">
-            <span>开机自动启动</span>
-            <span class="menu-check" id="chk-autostart"></span>
           </button>
         </div>
 
@@ -190,6 +195,10 @@
           </button>
           <button class="menu-item" data-action="reset-pos">
             <span>重置位置到右下角</span>
+          </button>
+          <button class="menu-item" data-action="toggle-autostart">
+            <span>开机自动启动</span>
+            <span class="menu-check" id="chk-autostart"></span>
           </button>
         </div>
       </div>

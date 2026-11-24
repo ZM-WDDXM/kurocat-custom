@@ -211,34 +211,120 @@ html.win7-ulw-mode .tail-picker-bar {
 
 .color-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
-  width: 100%;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px 10px;
+  width: 168px; /* compact block on the left side so it never covers the cat */
+  margin-right: auto;
 }
 
 .color-item {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 2px;
+  gap: 6px;
   min-width: 0;
   cursor: pointer;
 }
 
-.color-item input[type='color'] {
-  width: 100%;
-  min-width: 0;
-  height: 22px;
+.color-swatch {
+  flex: none;
+  width: 26px;
+  height: 18px;
   padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 6px;
-  background: none;
+  background: #333;
   cursor: pointer;
+}
+
+.color-swatch:hover {
+  border-color: rgba(255, 255, 255, 0.5);
 }
 
 .color-item span {
   font-size: 10px;
   color: rgba(232, 236, 242, 0.72);
+  white-space: nowrap;
+}
+
+#cat-color-row {
+  position: relative;
+}
+
+.scale-value-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* In-panel colour picker popover: stays inside the menu window so it can
+   never spill out and cover the pet cat. */
+.color-pop {
+  position: absolute;
+  left: 0;
+  bottom: -6px; /* opens upward from the swatch grid so it never clips at the window bottom */
+  z-index: 40;
+  width: 204px;
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  background: rgba(16, 18, 24, 0.97);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+}
+
+.color-pop canvas {
+  display: block;
+  width: 100%;
+  border-radius: 6px;
+  cursor: crosshair;
+}
+
+.color-hue {
+  width: 100%;
+  margin-top: 8px;
+  height: 12px;
+  -webkit-appearance: none;
+  appearance: none;
+  border-radius: 6px;
+  background: linear-gradient(
+    to right,
+    #f00 0%,
+    #ff0 17%,
+    #0f0 33%,
+    #0ff 50%,
+    #00f 67%,
+    #f0f 83%,
+    #f00 100%
+  );
+}
+
+.color-hue::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 10px;
+  height: 16px;
+  border-radius: 3px;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+}
+
+.color-pop-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.color-hex {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e8ecf2;
+  font-size: 11px;
+  font-family: monospace;
 }
 
 .cat-save-row {
