@@ -25,6 +25,33 @@ fn default_opacity() -> f64 {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+/// Per-cat face/ear tuning snapshot: switching cats swaps the whole look.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CatFaceTuning {
+    pub face_width: f64,
+    pub cheek_full: f64,
+    pub crown_lift: f64,
+    pub ear_lift: f64,
+    pub ear_spread: f64,
+    pub ear_scale: f64,
+    pub ear_angle: f64,
+}
+
+impl Default for CatFaceTuning {
+    fn default() -> Self {
+        Self {
+            face_width: 1.0,
+            cheek_full: 0.0,
+            crown_lift: 0.0,
+            ear_lift: 0.0,
+            ear_spread: 0.0,
+            ear_scale: 1.0,
+            ear_angle: 0.0,
+        }
+    }
+}
+
 #[serde(rename_all = "camelCase")]
 pub struct CatSkinConfig {
     pub id: String,
@@ -120,6 +147,14 @@ pub struct CatSkinConfig {
     // Unique pet birthmarks / patches
     #[serde(default)]
     pub spots: Vec<CatSpot>,
+
+    // Mouse right-click highlight override (falls back to an auto complementary colour)
+    #[serde(default)]
+    pub rmb_color: Option<String>,
+
+    // Saved face/ear tuning for this cat (None = renderer defaults)
+    #[serde(default)]
+    pub face_tuning: Option<CatFaceTuning>,
 }
 
 fn default_eye_top() -> String {
@@ -156,6 +191,8 @@ pub fn sanitize_cat_id(raw: &str) -> String {
 pub fn preset_cats() -> Vec<CatSkinConfig> {
     vec![
         CatSkinConfig {
+            face_tuning: None,
+            rmb_color: None,
             id: "black".to_string(),
             name: "小黑猫".to_string(),
             emoji: Some("🐈‍⬛".to_string()),
@@ -198,6 +235,8 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
             spots: vec![],
         },
         CatSkinConfig {
+            face_tuning: None,
+            rmb_color: None,
             id: "ragdoll".to_string(),
             name: "布偶猫".to_string(),
             emoji: Some("🐱".to_string()),
@@ -240,6 +279,8 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
             spots: vec![],
         },
         CatSkinConfig {
+            face_tuning: None,
+            rmb_color: None,
             id: "orange-tabby".to_string(),
             name: "大橘猫".to_string(),
             emoji: Some("🍊".to_string()),
@@ -282,6 +323,8 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
             spots: vec![],
         },
         CatSkinConfig {
+            face_tuning: None,
+            rmb_color: None,
             id: "calico".to_string(),
             name: "三花猫".to_string(),
             emoji: Some("🌸".to_string()),
@@ -324,6 +367,8 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
             spots: vec![],
         },
         CatSkinConfig {
+            face_tuning: None,
+            rmb_color: None,
             id: "tuxedo".to_string(),
             name: "奶牛猫".to_string(),
             emoji: Some("🐄".to_string()),
@@ -366,6 +411,8 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
             spots: vec![],
         },
         CatSkinConfig {
+            face_tuning: None,
+            rmb_color: None,
             id: "siamese".to_string(),
             name: "暹罗猫".to_string(),
             emoji: Some("🤎".to_string()),
@@ -408,6 +455,8 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
             spots: vec![],
         },
         CatSkinConfig {
+            face_tuning: None,
+            rmb_color: None,
             id: "xiaopaofu".to_string(),
             name: "小泡芙".to_string(),
             emoji: Some("🤍".to_string()),

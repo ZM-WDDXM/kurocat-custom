@@ -1,7 +1,16 @@
+import purrLoopUrl from './assets/purr-loop.wav';
+
+/**
+ * Real purr playback: a hand-trimmed seamless loop of an actual cat purring
+ * recording (9.6s, normalized, crossfaded seam), driven by the same smooth
+ * petting-intensity envelope as before. A barely-audible slow breathing swell
+ * keeps the loop from feeling mechanical during long petting sessions.
+ */
 class CatAudio {
   private ctx: AudioContext | null = null;
   private enabled = true;
   private graphReady = false;
+  private loading = false;
   private masterGain: GainNode | null = null;
   private currentIntensity = 0;
 
@@ -12,123 +21,101 @@ class CatAudio {
     }
   }
 
+  /**
+   * Kicks off the (async) sample load the first time purring is wanted.
+   * Returns true only once the looping graph is live.
+   */
   private ensurePurrGraph(): boolean {
     if (!this.enabled) return false;
-    if (!this.ctx) {
-      const AC =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AC) return false;
-      this.ctx = new AC();
-    }
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume().catch(() => {});
-    }
     if (this.graphReady) return true;
+    if (this.loading) return false;
 
-    const ctx = this.ctx;
-    const sampleRate = ctx.sampleRate;
-    const bufLen = Math.floor(sampleRate * 3.0);
-    const noiseBuf = ctx.createBuffer(1, bufLen, sampleRate);
-    const data = noiseBuf.getChannelData(0);
-    // Smooth warm noise buffer for organic feline throat & breath texture
-    for (let i = 0; i < bufLen; i++) {
-      data[i] = Math.random() * 2 - 1;
-    }
+    const AC =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return false;
 
-    const noiseSrc = ctx.createBufferSource();
-    noiseSrc.buffer = noiseBuf;
-    noiseSrc.loop = true;
-
-    // Layer 1: Warm chest rumble (~190 Hz)
-    const warmFilter = ctx.createBiquadFilter();
-    warmFilter.type = 'bandpass';
-    warmFilter.frequency.value = 190;
-    warmFilter.Q.value = 1.15;
-    const warmGain = ctx.createGain();
-    warmGain.gain.value = 1.45;
-
-    // Layer 2: Soft breathy throat resonance (~520 Hz)
-    const breathFilter = ctx.createBiquadFilter();
-    breathFilter.type = 'bandpass';
-    breathFilter.frequency.value = 520;
-    breathFilter.Q.value = 1.4;
-    const breathGain = ctx.createGain();
-    breathGain.gain.value = 0.34;
-
-    // 24.5 Hz feline purr flutter amplitude modulation (0.30 .. 1.00)
-    const flutterGain = ctx.createGain();
-    flutterGain.gain.value = 0.65;
-    const flutterLfo = ctx.createOscillator();
-    flutterLfo.type = 'sine';
-    flutterLfo.frequency.value = 24.5;
-    const flutterDepth = ctx.createGain();
-    flutterDepth.gain.value = 0.35;
-    flutterLfo.connect(flutterDepth);
-    flutterDepth.connect(flutterGain.gain);
-
-    // Slow cozy breathing cadence (~0.68 Hz: inhale/exhale swell)
-    const breathCycleGain = ctx.createGain();
-    breathCycleGain.gain.value = 0.76;
-    const breathLfo = ctx.createOscillator();
-    breathLfo.type = 'sine';
-    breathLfo.frequency.value = 0.68;
-    const breathDepth = ctx.createGain();
-    breathDepth.gain.value = 0.24;
-    breathLfo.connect(breathDepth);
-    breathDepth.connect(breathCycleGain.gain);
-
-    // Soft lowpass polish so it sounds cozy on both speakers & headphones
-    const polishFilter = ctx.createBiquadFilter();
-    polishFilter.type = 'lowpass';
-    polishFilter.frequency.value = 1400;
-
-    // Master output gain (starts silent, ramps smoothly during petting)
-    const master = ctx.createGain();
-    master.gain.value = 0;
-
-    noiseSrc.connect(warmFilter);
-    warmFilter.connect(warmGain);
-    warmGain.connect(flutterGain);
-
-    noiseSrc.connect(breathFilter);
-    breathFilter.connect(breathGain);
-    breathGain.connect(flutterGain);
-
-    flutterGain.connect(breathCycleGain);
-    breathCycleGain.connect(polishFilter);
-    polishFilter.connect(master);
-    master.connect(ctx.destination);
-
-    noiseSrc.start();
-    flutterLfo.start();
-    breathLfo.start();
-
-    this.masterGain = master;
-    this.graphReady = true;
-    return true;
+    this.loading = true;
+    void this.buildPurrGraph(new AC()).finally(() => {
+      this.loading = false;
+    });
+    return false;
   }
 
-  /**
-   * Smoothly drives real-time organic cat purring (0 = silent, 1 = full cozy purr).
-   */
-  public setPurrIntensity(intensity: number): void {
-    const target = this.enabled ? Math.max(0, Math.min(1, intensity)) : 0;
-    if (target <= 0.01 && !this.graphReady) return;
-    if (Math.abs(target - this.currentIntensity) < 0.005) return;
-    this.currentIntensity = target;
+  private async buildPurrGraph(ctx: AudioContext): Promise<void> {
+    try {
+      const res = await fetch(purrLoopUrl);
+      if (!res.ok) throw new Error(`purr loop fetch failed: ${res.status}`);
+      const bytes = await res.arrayBuffer();
+      const buffer = await ctx.decodeAudioData(bytes);
 
-    if (target > 0.01 && !this.ensurePurrGraph()) return;
-    if (!this.ctx || !this.masterGain) return;
+      // Looping source of the real recording
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
 
-    if (target > 0.01 && this.ctx.state === 'suspended') {
-      void this.ctx.resume().catch(() => {});
+      // Very subtle slow breathing swell (~0.6 Hz, ±5%) so the loop breathes
+      const breathGain = ctx.createGain();
+      breathGain.gain.value = 1.0;
+      const breathLfo = ctx.createOscillator();
+      breathLfo.type = 'sine';
+      breathLfo.frequency.value = 0.6;
+      const breathDepth = ctx.createGain();
+      breathDepth.gain.value = 0.05;
+      breathLfo.connect(breathDepth);
+      breathDepth.connect(breathGain.gain);
+
+      // Master output gain (starts silent, ramps smoothly during petting)
+      const master = ctx.createGain();
+      master.gain.value = 0;
+
+      src.connect(breathGain);
+      breathGain.connect(master);
+      master.connect(ctx.destination);
+
+      if (ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {});
+      }
+      src.start();
+      breathLfo.start();
+
+      this.ctx = ctx;
+      this.masterGain = master;
+      this.graphReady = true;
+      // Apply whatever intensity was requested while the sample was loading
+      this.applyIntensity(this.currentIntensity);
+    } catch (err) {
+      console.warn('[CatAudio] purr sample unavailable, purring disabled:', err);
     }
+  }
 
+  private applyIntensity(target: number): void {
+    if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
     const targetGain = target * 0.26;
     const timeConst = target > 0.01 ? 0.14 : 0.22;
     this.masterGain.gain.setTargetAtTime(targetGain, now, timeConst);
+  }
+
+  /**
+   * Smoothly drives real purr playback (0 = silent, 1 = full cozy purr).
+   */
+  public setPurrIntensity(intensity: number): void {
+    const target = this.enabled ? Math.max(0, Math.min(1, intensity)) : 0;
+    if (target <= 0.01 && !this.graphReady && !this.loading) return;
+    if (Math.abs(target - this.currentIntensity) < 0.005 && this.graphReady) return;
+    this.currentIntensity = target;
+
+    if (target > 0.01 && !this.graphReady) {
+      this.ensurePurrGraph();
+      return;
+    }
+    if (!this.graphReady) return;
+
+    if (target > 0.01 && this.ctx && this.ctx.state === 'suspended') {
+      void this.ctx.resume().catch(() => {});
+    }
+    this.applyIntensity(target);
   }
 }
 

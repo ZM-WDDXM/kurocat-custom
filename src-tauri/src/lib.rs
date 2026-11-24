@@ -18,7 +18,7 @@ mod windows_display;
 #[cfg(windows)]
 const WIN7_OFFSCREEN_PARK_POS: i32 = -16000;
 
-use cats::{all_cats, cat_exists, cats_path, sanitize_cat_id, CatSkinConfig};
+use cats::{all_cats, cat_exists, cats_path, delete_custom_cat, sanitize_cat_id, upsert_custom_cat, CatSkinConfig};
 use config::{
     clamp_face_tuning, config_path, load_settings, normalize_keyboard_layout,
     normalize_keyboard_orientation, normalize_tail_key_ids, normalize_tail_key_mode, save_settings,
@@ -297,6 +297,22 @@ fn get_game_active() -> bool {
 }
 
 #[tauri::command]
+fn save_cat(app: AppHandle, cat: CatSkinConfig) -> Result<CatSkinConfig, String> {
+    let saved = upsert_custom_cat(cat)?;
+    reload_and_emit_all(&app);
+    Ok(saved)
+}
+
+#[tauri::command]
+fn delete_cat(app: AppHandle, id: String) -> Result<bool, String> {
+    let ok = delete_custom_cat(&id)?;
+    if ok {
+        reload_and_emit_all(&app);
+    }
+    Ok(ok)
+}
+
+#[tauri::command]
 fn get_mcp_config(state: State<'_, AppState>) -> String {
     let port = state.settings.lock().unwrap().mcp_port;
     let exe = std::env::current_exe()
@@ -312,6 +328,21 @@ fn get_mcp_config(state: State<'_, AppState>) -> String {
         }
     }))
     .unwrap_or_default()
+}
+
+/// When the active cat changes, its saved face tuning (or the defaults) becomes the
+/// live global tuning, so switching cats swaps the entire look in one click.
+fn apply_cat_face_tuning(patch: &mut AppSettings) {
+    if let Some(cat) = all_cats().iter().find(|c| c.id == patch.cat_breed) {
+        let ft = cat.face_tuning.clone().unwrap_or_default();
+        patch.face_width = ft.face_width;
+        patch.cheek_full = ft.cheek_full;
+        patch.crown_lift = ft.crown_lift;
+        patch.ear_lift = ft.ear_lift;
+        patch.ear_spread = ft.ear_spread;
+        patch.ear_scale = ft.ear_scale;
+        patch.ear_angle = ft.ear_angle;
+    }
 }
 
 #[tauri::command]
@@ -336,6 +367,10 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, mut patch: AppSet
     patch.keyboard_orientation = normalize_keyboard_orientation(&patch.keyboard_orientation);
     patch.tail_key_mode = normalize_tail_key_mode(&patch.tail_key_mode);
     patch.tail_key_ids = normalize_tail_key_ids(&patch.tail_key_ids);
+    let prev_breed = state.settings.lock().unwrap().cat_breed.clone();
+    if patch.cat_breed != prev_breed {
+        apply_cat_face_tuning(&mut patch);
+    }
     clamp_face_tuning(&mut patch);
     patch.headphone_mode = config::normalize_headphone_mode(&patch.headphone_mode);
 
@@ -930,7 +965,11 @@ pub fn apply_breed_and_save(app: &AppHandle, breed: &str) {
     let state = app.state::<AppState>();
     let updated = {
         let mut s = state.settings.lock().unwrap();
+        let switched = s.cat_breed != normalized;
         s.cat_breed = normalized;
+        if switched {
+            apply_cat_face_tuning(&mut s);
+        }
         save_settings(&s);
         s.clone()
     };
@@ -2430,6 +2469,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_settings,
             get_cats,
+            save_cat,
+            delete_cat,
             get_game_active,
             get_mcp_config,
             get_obs_url,

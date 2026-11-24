@@ -172,6 +172,8 @@ pub struct AppSettings {
     pub ear_spread: f64,
     #[serde(default = "default_ear_scale")]
     pub ear_scale: f64,
+    #[serde(default)]
+    pub ear_angle: f64,
     #[serde(default = "default_headphone_mode")]
     pub headphone_mode: String,
 }
@@ -208,6 +210,7 @@ impl Default for AppSettings {
             ear_lift: 0.0,
             ear_spread: 0.0,
             ear_scale: default_ear_scale(),
+            ear_angle: 0.0,
             headphone_mode: default_headphone_mode(),
         }
     }
@@ -215,12 +218,13 @@ impl Default for AppSettings {
 
 /// Keep every face/ear slider inside the range the renderer can draw cleanly.
 pub fn clamp_face_tuning(s: &mut AppSettings) {
-    s.face_width = s.face_width.clamp(0.85, 1.15);
+    s.face_width = s.face_width.clamp(0.90, 1.10);
     s.cheek_full = s.cheek_full.clamp(0.0, 1.0);
     s.crown_lift = s.crown_lift.clamp(-2.0, 4.0);
     s.ear_lift = s.ear_lift.clamp(-6.0, 6.0);
     s.ear_spread = s.ear_spread.clamp(-4.0, 4.0);
     s.ear_scale = s.ear_scale.clamp(0.85, 1.15);
+    s.ear_angle = s.ear_angle.clamp(-10.0, 10.0);
 }
 
 pub fn app_data_dir() -> PathBuf {

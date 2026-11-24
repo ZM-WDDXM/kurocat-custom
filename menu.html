@@ -35,12 +35,33 @@
               <button class="scale-value-btn" data-action="reset-face" type="button" title="恢复默认脸型">复位</button>
             </div>
             <div class="tune-grid">
-              <label class="tune-item"><span>脸宽<b id="tune-face-width-v">100%</b></span><input type="range" class="scale-slider" id="tune-face-width" min="85" max="115" step="1" value="100" /></label>
+              <label class="tune-item"><span>脸宽<b id="tune-face-width-v">100%</b></span><input type="range" class="scale-slider" id="tune-face-width" min="90" max="110" step="1" value="100" /></label>
               <label class="tune-item"><span>腮帮<b id="tune-cheek-v">0%</b></span><input type="range" class="scale-slider" id="tune-cheek" min="0" max="100" step="1" value="0" /></label>
               <label class="tune-item"><span>头顶<b id="tune-crown-v">0</b></span><input type="range" class="scale-slider" id="tune-crown" min="-2" max="4" step="0.5" value="0" /></label>
               <label class="tune-item"><span>耳高<b id="tune-ear-lift-v">0</b></span><input type="range" class="scale-slider" id="tune-ear-lift" min="-6" max="6" step="0.5" value="0" /></label>
               <label class="tune-item"><span>耳距<b id="tune-ear-spread-v">0</b></span><input type="range" class="scale-slider" id="tune-ear-spread" min="-4" max="4" step="0.5" value="0" /></label>
               <label class="tune-item"><span>耳大<b id="tune-ear-scale-v">100%</b></span><input type="range" class="scale-slider" id="tune-ear-scale" min="85" max="115" step="1" value="100" /></label>
+              <label class="tune-item"><span>耳倾角<b id="tune-ear-angle-v">0</b></span><input type="range" class="scale-slider" id="tune-ear-angle" min="-10" max="10" step="0.5" value="0" /></label>
+            </div>
+          </div>
+
+          <div class="menu-scale-row" id="cat-color-row">
+            <div class="scale-header">
+              <span class="menu-scale-label">花色自定义</span>
+            </div>
+            <div class="color-grid">
+              <label class="color-item"><input type="color" id="col-fur" value="#141314" /><span>毛色</span></label>
+              <label class="color-item"><input type="color" id="col-eye" value="#d4f044" /><span>眼睛</span></label>
+              <label class="color-item"><input type="color" id="col-ear-outer" value="#c8c8c8" /><span>耳外</span></label>
+              <label class="color-item"><input type="color" id="col-ear-inner" value="#f9c8ce" /><span>耳内</span></label>
+              <label class="color-item"><input type="color" id="col-ear-tip" value="#c8c8c8" /><span>耳尖</span></label>
+              <label class="color-item"><input type="color" id="col-accent" value="#c8f538" /><span>键盘</span></label>
+              <label class="color-item"><input type="color" id="col-rmb" value="#ff7b3b" /><span>右键</span></label>
+            </div>
+            <div class="cat-save-row">
+              <input type="text" id="cat-name-input" class="cat-name-input" placeholder="给这只猫起个名字…" maxlength="16" />
+              <button class="kb-pill" id="btn-save-cat" type="button" title="把当前花色与脸型保存为一只新猫">保存</button>
+              <button class="kb-pill" id="btn-delete-cat" type="button" title="删除自定义猫（预设猫则恢复默认）">删除</button>
             </div>
           </div>
 

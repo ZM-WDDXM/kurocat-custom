@@ -49,6 +49,7 @@ interface AppSettings {
   earLift?: number;
   earSpread?: number;
   earScale?: number;
+  earAngle?: number;
 }
 
 type InputEvent =
@@ -186,6 +187,7 @@ const FACE_TUNE_SPECS: Array<{ key: keyof FaceTuning; inputId: string; valueId: 
   { key: 'earLift', inputId: 'tune-ear-lift', valueId: 'tune-ear-lift-v', factor: 1 },
   { key: 'earSpread', inputId: 'tune-ear-spread', valueId: 'tune-ear-spread-v', factor: 1 },
   { key: 'earScale', inputId: 'tune-ear-scale', valueId: 'tune-ear-scale-v', factor: 100 },
+  { key: 'earAngle', inputId: 'tune-ear-angle', valueId: 'tune-ear-angle-v', factor: 1 },
 ];
 
 function faceTuningFromSettings(s: AppSettings): FaceTuning {
@@ -196,6 +198,7 @@ function faceTuningFromSettings(s: AppSettings): FaceTuning {
     earLift: s.earLift ?? DEFAULT_FACE_TUNING.earLift,
     earSpread: s.earSpread ?? DEFAULT_FACE_TUNING.earSpread,
     earScale: s.earScale ?? DEFAULT_FACE_TUNING.earScale,
+    earAngle: s.earAngle ?? DEFAULT_FACE_TUNING.earAngle,
   };
 }
 
@@ -671,6 +674,19 @@ async function bootstrap(): Promise<void> {
     if (Array.isArray(ev.payload) && ev.payload.length > 0) {
       catList = ev.payload;
       syncMenuUI();
+    }
+  });
+
+  // Live colour/shape preview from the menu window before the change is saved.
+  await listen<{ id: string; patch: Partial<CatSkinConfig> }>('kuro-cat-preview', (ev) => {
+    const { id, patch } = ev.payload ?? {};
+    if (!id || !patch) return;
+    const idx = catList.findIndex((c) => c.id === id);
+    if (idx < 0) return;
+    const merged = { ...catList[idx], ...patch } as CatSkinConfig;
+    catList[idx] = merged;
+    if (settings.catBreed === id) {
+      engine.setCatAppearance(id, merged);
     }
   });
 

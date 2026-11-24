@@ -13,7 +13,7 @@ import { FALLBACK_CATS, resolveCustomSkin, type CatSkinConfig, type ResolvedSkin
 export const LOGICAL_W = 420;
 export const LOGICAL_H = 440;
 export interface FaceTuning {
-  /** 0.85 .. 1.15 — overall head width multiplier. */
+  /** 0.90 .. 1.10 — overall head width multiplier. */
   faceWidth: number;
   /** 0 .. 1 — extra fullness around the eye line. */
   cheekFull: number;
@@ -25,6 +25,8 @@ export interface FaceTuning {
   earSpread: number;
   /** 0.85 .. 1.15 — ear size multiplier around its own root. */
   earScale: number;
+  /** -10 .. +10 — manual ear tilt in degrees (positive = tips lean outward). */
+  earAngle: number;
 }
 
 export const DEFAULT_FACE_TUNING: FaceTuning = {
@@ -34,6 +36,7 @@ export const DEFAULT_FACE_TUNING: FaceTuning = {
   earLift: 0,
   earSpread: 0,
   earScale: 1,
+  earAngle: 0,
 };
 
 export type KeyboardOrientation = 'cat' | 'viewer';
@@ -679,12 +682,13 @@ export class KuroCatEngine {
   public setFaceTuning(patch: Partial<FaceTuning>): void {
     const t = { ...this.faceTuning, ...patch };
     this.faceTuning = {
-      faceWidth: Math.min(1.15, Math.max(0.85, t.faceWidth)),
+      faceWidth: Math.min(1.1, Math.max(0.9, t.faceWidth)),
       cheekFull: Math.min(1, Math.max(0, t.cheekFull)),
       crownLift: Math.min(4, Math.max(-2, t.crownLift)),
       earLift: Math.min(6, Math.max(-6, t.earLift)),
       earSpread: Math.min(4, Math.max(-4, t.earSpread)),
       earScale: Math.min(1.15, Math.max(0.85, t.earScale)),
+      earAngle: Math.min(10, Math.max(-10, t.earAngle ?? 0)),
     };
     this.wakeRendering();
   }
@@ -1398,7 +1402,7 @@ export class KuroCatEngine {
 
     // Pick a high-contrast complementary color for RMB so Left vs Right click are unmistakable on every skin
     const isWarmAccent = /^#(f[a-f0-9][89a-c]|ff[789a-c]|e[89a-f][789a])/i.test(primary);
-    const rightColor = isWarmAccent ? '#58c7ff' : '#ff7b3b';
+    const rightColor = this.customSkin.rmbColor || (isWarmAccent ? '#58c7ff' : '#ff7b3b');
     return { left: primary, right: rightColor, middle: scroll };
   }
 
@@ -3790,12 +3794,18 @@ export class KuroCatEngine {
     const airplaneSpread = Math.max(0, -earPerk) * 6;
 
     const drawCustomEar = (sideSign: -1 | 1, twitch: number) => {
+      // Auto-fit: bigger ears lean outward so their outer edge follows the head
+      // slope instead of floating past it (smaller ears lean in slightly); the
+      // manual slider (earAngle, degrees) stacks on top of that. The root also
+      // slides outward with the lean so no gap opens at the base.
+      const tiltExtra = (tune.earScale - 1) * 0.55 + (tune.earAngle * Math.PI) / 180;
       ctx.save();
       ctx.translate(
-        sideSign * ((EAR_BASE_X + airplaneSpread) * tune.faceWidth + tune.earSpread) + this.faceTurnX * 0.18,
+        sideSign * ((EAR_BASE_X + airplaneSpread) * tune.faceWidth + tune.earSpread + tiltExtra * 5) +
+          this.faceTurnX * 0.18,
         -35 - tune.earLift + airplaneDrop,
       );
-      ctx.rotate(sideSign * (0.08 - earPerk + twitch));
+      ctx.rotate(sideSign * (0.08 - earPerk + twitch + tiltExtra));
       ctx.scale(tune.earScale, tune.earScale);
 
       const earPath = () => {

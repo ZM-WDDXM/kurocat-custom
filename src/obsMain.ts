@@ -25,6 +25,7 @@ interface ObsAppSettings {
   earLift?: number;
   earSpread?: number;
   earScale?: number;
+  earAngle?: number;
 }
 
 type InputEvent =
@@ -85,6 +86,7 @@ let currentSettings: ObsAppSettings = {
   earLift: 0,
   earSpread: 0,
   earScale: 1,
+  earAngle: 0,
 };
 
 function computeObsHeadphonesOn(activeCat: CatSkinConfig | undefined): boolean {
@@ -131,6 +133,7 @@ function applyState(): void {
     earLift: currentSettings.earLift ?? 0,
     earSpread: currentSettings.earSpread ?? 0,
     earScale: currentSettings.earScale ?? 1,
+    earAngle: currentSettings.earAngle ?? 0,
   });
 }
 

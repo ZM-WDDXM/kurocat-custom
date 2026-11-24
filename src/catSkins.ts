@@ -11,6 +11,17 @@ export interface CatSpot {
 
 export type CatPattern = 'solid' | 'bicolor' | 'tuxedo' | 'tabby' | 'calico' | 'siamese';
 
+/** Per-cat face/ear tuning snapshot (faceTuning on a CatSkinConfig). */
+export interface CatFaceTuningData {
+  faceWidth: number;
+  cheekFull: number;
+  crownLift: number;
+  earLift: number;
+  earSpread: number;
+  earScale: number;
+  earAngle: number;
+}
+
 export interface CatSkinConfig {
   id: string;
   name: string;
@@ -58,6 +69,10 @@ export interface CatSkinConfig {
 
   accentColor?: string;
   accentSideColor?: string;
+  /** Mouse right-click highlight override (falls back to auto complementary colour). */
+  rmbColor?: string;
+  /** Saved face/ear tuning for this cat; switching cats loads this. */
+  faceTuning?: CatFaceTuningData | null;
 
   spots?: CatSpot[];
 }
@@ -102,6 +117,7 @@ export interface ResolvedSkin {
   armCreaseColor: string | null;
   accentColor: string;
   accentSideColor: string;
+  rmbColor: string | null;
   spots: CatSpot[];
 }
 
@@ -181,6 +197,7 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
         : (!pawIsLight ? 'rgba(216, 218, 222, 0.62)' : null),
     accentColor: raw.accentColor || '#d2f244',
     accentSideColor: raw.accentSideColor || '#8cb014',
+    rmbColor: raw.rmbColor?.trim() || null,
     spots: Array.isArray(raw.spots) ? raw.spots : [],
   };
 }

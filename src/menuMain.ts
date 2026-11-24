@@ -8,7 +8,7 @@ import {
   type KeyboardOrientation,
   type TailKeyMode,
 } from './catEngine';
-import { FALLBACK_CATS, type CatSkinConfig } from './catSkins';
+import { FALLBACK_CATS, type CatFaceTuningData, type CatSkinConfig } from './catSkins';
 import type { KeyboardLayoutId } from './keyboardLayout';
 
 interface AppSettings {
@@ -38,6 +38,7 @@ interface AppSettings {
   earLift?: number;
   earSpread?: number;
   earScale?: number;
+  earAngle?: number;
 }
 
 type MenuTabId = 'appearance' | 'system';
@@ -138,6 +139,7 @@ const FACE_TUNE_SPECS: Array<{ key: keyof FaceTuning; inputId: string; valueId: 
   { key: 'earLift', inputId: 'tune-ear-lift', valueId: 'tune-ear-lift-v', factor: 1 },
   { key: 'earSpread', inputId: 'tune-ear-spread', valueId: 'tune-ear-spread-v', factor: 1 },
   { key: 'earScale', inputId: 'tune-ear-scale', valueId: 'tune-ear-scale-v', factor: 100 },
+  { key: 'earAngle', inputId: 'tune-ear-angle', valueId: 'tune-ear-angle-v', factor: 1 },
 ];
 
 function faceTuningFromSettings(s: AppSettings): FaceTuning {
@@ -148,6 +150,7 @@ function faceTuningFromSettings(s: AppSettings): FaceTuning {
     earLift: s.earLift ?? DEFAULT_FACE_TUNING.earLift,
     earSpread: s.earSpread ?? DEFAULT_FACE_TUNING.earSpread,
     earScale: s.earScale ?? DEFAULT_FACE_TUNING.earScale,
+    earAngle: s.earAngle ?? DEFAULT_FACE_TUNING.earAngle,
   };
 }
 
@@ -183,7 +186,14 @@ function wireFaceTuning(): void {
       void emit('kuro-face-preview', patch);
     });
     input.addEventListener('change', () => {
-      void applySettingsPatch(tuneFromSlider(spec.key, spec.factor, input) as unknown as Partial<AppSettings>);
+      const tunePatch = tuneFromSlider(spec.key, spec.factor, input);
+      void (async () => {
+        await applySettingsPatch(tunePatch as unknown as Partial<AppSettings>);
+        const cat = getActiveCat();
+        if (cat) {
+          await invoke('save_cat', { cat: { ...cat, faceTuning: faceTuningFromSettings(settings) } });
+        }
+      })();
     });
   }
 }
@@ -278,6 +288,85 @@ function syncUI(): void {
     headerEl.textContent = `${emoji} KuroCat ${activeCat.name}`;
     headerEl.style.color = activeCat.accentColor || '#c8f538';
   }
+}
+
+
+// ---------- Cat colour customisation & named save ----------
+const COLOR_SPECS: Array<{ inputId: string; field: 'furColor' | 'earOuterColor' | 'earInnerColor' | 'earTipColor' | 'eyeColorTop' | 'accentColor' | 'rmbColor' }> = [
+  { inputId: 'col-fur', field: 'furColor' },
+  { inputId: 'col-ear-outer', field: 'earOuterColor' },
+  { inputId: 'col-ear-inner', field: 'earInnerColor' },
+  { inputId: 'col-ear-tip', field: 'earTipColor' },
+  { inputId: 'col-eye', field: 'eyeColorTop' },
+  { inputId: 'col-accent', field: 'accentColor' },
+  { inputId: 'col-rmb', field: 'rmbColor' },
+];
+
+function getActiveCat(): CatSkinConfig | null {
+  return catList.find((c) => c.id === settings.catBreed) ?? catList[0] ?? null;
+}
+
+async function saveActiveCat(patch: Partial<CatSkinConfig>): Promise<void> {
+  const cat = getActiveCat();
+  if (!cat) return;
+  try {
+    await invoke('save_cat', { cat: { ...cat, ...patch } });
+  } catch (err) {
+    console.error('save_cat failed:', err);
+  }
+}
+
+function wireCatColors(): void {
+  for (const spec of COLOR_SPECS) {
+    const input = document.getElementById(spec.inputId) as HTMLInputElement | null;
+    if (!input) continue;
+    input.addEventListener('input', () => {
+      const cat = getActiveCat();
+      if (!cat) return;
+      void emit('kuro-cat-preview', { id: cat.id, patch: { [spec.field]: input.value } });
+    });
+    input.addEventListener('change', () => {
+      void saveActiveCat({ [spec.field]: input.value } as Partial<CatSkinConfig>);
+    });
+  }
+}
+
+function syncCatColorUI(): void {
+  const cat = getActiveCat();
+  if (!cat) return;
+  for (const spec of COLOR_SPECS) {
+    const input = document.getElementById(spec.inputId) as HTMLInputElement | null;
+    if (!input) continue;
+    const v = (cat[spec.field] as string | undefined) || '';
+    input.value = /^#[0-9a-fA-F]{6}$/.test(v) ? v : '#c8c8c8';
+  }
+}
+
+function wireCatSave(): void {
+  const nameInput = document.getElementById('cat-name-input') as HTMLInputElement | null;
+  document.getElementById('btn-save-cat')?.addEventListener('click', () => {
+    const cat = getActiveCat();
+    if (!cat) return;
+    const rawName = (nameInput?.value ?? '').trim() || `${cat.name}·副本`;
+    const id =
+      rawName
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 36) || `custom-${Date.now().toString(36)}`;
+    const clone: CatSkinConfig = { ...cat, id, name: rawName, faceTuning: faceTuningFromSettings(settings) };
+    void (async () => {
+      await invoke('save_cat', { cat: clone });
+      await applySettingsPatch({ catBreed: id });
+      if (nameInput) nameInput.value = '';
+    })();
+  });
+  document.getElementById('btn-delete-cat')?.addEventListener('click', () => {
+    void (async () => {
+      await invoke('delete_cat', { id: settings.catBreed });
+      await applySettingsPatch({ catBreed: 'black' });
+    })();
+  });
 }
 
 async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
@@ -406,6 +495,8 @@ async function bootstrap(): Promise<void> {
   });
 
   wireFaceTuning();
+  wireCatColors();
+  wireCatSave();
 
   if (scaleSliderEl) {
     scaleSliderEl.addEventListener('pointerdown', () => {
@@ -489,7 +580,13 @@ async function bootstrap(): Promise<void> {
 
     switch (target.dataset.action) {
       case 'reset-face':
-        void applySettingsPatch({ ...DEFAULT_FACE_TUNING });
+        void (async () => {
+          await applySettingsPatch({ ...DEFAULT_FACE_TUNING });
+          const cat = getActiveCat();
+          if (cat) {
+            await invoke('save_cat', { cat: { ...cat, faceTuning: { ...DEFAULT_FACE_TUNING } } });
+          }
+        })();
         break;
       case 'toggle-privacy':
         void applySettingsPatch({ privacyPasswordGuard: !(settings.privacyPasswordGuard !== false) });
@@ -552,12 +649,14 @@ async function bootstrap(): Promise<void> {
   await listen<AppSettings>('kuro-settings', (ev) => {
     settings = ev.payload;
     syncUI();
+    syncCatColorUI();
   });
 
   await listen<CatSkinConfig[]>('kuro-cats', (ev) => {
     if (Array.isArray(ev.payload) && ev.payload.length > 0) {
       catList = ev.payload;
       syncUI();
+      syncCatColorUI();
     }
   });
 
@@ -572,6 +671,7 @@ async function bootstrap(): Promise<void> {
         catList = latestCats;
       }
       syncUI();
+      syncCatColorUI();
       renderVersionLabel();
       if (tabBodyEl) tabBodyEl.scrollTop = 0;
     } catch {}
