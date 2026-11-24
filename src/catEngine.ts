@@ -3433,6 +3433,126 @@ export class KuroCatEngine {
     }
   }
 
+  /** Mix a hex colour toward white (amt>0) or black (amt<0). */
+  private shadeHex(hex: string, amt: number): string {
+    const m = /^#([0-9a-f]{6})$/i.exec(hex);
+    if (!m) return hex;
+    const n = parseInt(m[1], 16);
+    const ch = (v: number) => Math.round(amt >= 0 ? v + (255 - v) * amt : v * (1 + amt));
+    const r = ch((n >> 16) & 255);
+    const g = ch((n >> 8) & 255);
+    const b = ch(n & 255);
+    return `rgb(${r}, ${g}, ${b})`;
+  }
+
+  /**
+   * Chunky crocheted ring collar: scalloped top & bottom edges, subtle knit
+   * stitch columns and a few glitter flecks (like the reference photo).
+   * Geometry comes from the live body slices so it follows breathing, purr
+   * shift and every faceWidth/cheekFull tuning value.
+   */
+  private drawKnitCollar(
+    ctx: CanvasRenderingContext2D,
+    s: ResolvedSkin,
+    top: { x: number; y: number; hw: number },
+    bot: { x: number; y: number; hw: number },
+    purrShift: number,
+  ): void {
+    const cx = (top.x + bot.x) * 0.5 + purrShift;
+    const yT = top.y - 0.5;
+    const yB = bot.y + 0.5;
+    const hwT = top.hw + 3.4;
+    const hwB = bot.hw + 4.4;
+    const col = s.scarfColor!;
+    const dark = this.shadeHex(col, -0.32);
+    const deep = this.shadeHex(col, -0.5);
+    const light = this.shadeHex(col, 0.24);
+    const N = 8;
+
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    const bandPath = () => {
+      ctx.beginPath();
+      ctx.moveTo(cx - hwT, yT);
+      // top edge: scallops bulging up
+      const segT = (hwT * 2) / N;
+      for (let i = 0; i < N; i++) {
+        const x0 = cx - hwT + i * segT;
+        ctx.quadraticCurveTo(x0 + segT * 0.5, yT - 4.4, x0 + segT, yT - 0.4);
+      }
+      // right side, slightly bowed outward
+      ctx.quadraticCurveTo(cx + hwT + 2.2, (yT + yB) * 0.5, cx + hwB, yB);
+      // bottom edge: scallops bulging down (right -> left)
+      const segB = (hwB * 2) / N;
+      for (let i = 0; i < N; i++) {
+        const x0 = cx + hwB - i * segB;
+        ctx.quadraticCurveTo(x0 - segB * 0.5, yB + 5.0, x0 - segB, yB + 0.4);
+      }
+      // left side back up
+      ctx.quadraticCurveTo(cx - hwT - 2.2, (yT + yB) * 0.5, cx - hwT, yT);
+      ctx.closePath();
+    };
+
+    const knitGrad = ctx.createLinearGradient(0, yT, 0, yB + 3);
+    knitGrad.addColorStop(0.0, dark);
+    knitGrad.addColorStop(0.28, col);
+    knitGrad.addColorStop(0.72, col);
+    knitGrad.addColorStop(1.0, this.shadeHex(col, -0.16));
+    bandPath();
+    ctx.fillStyle = knitGrad;
+    ctx.fill();
+    ctx.strokeStyle = deep;
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    // knit stitch columns between scallop boundaries
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.20)';
+    ctx.lineWidth = 1.25;
+    for (let i = 1; i < N; i++) {
+      const f = i / N;
+      const xT = cx - hwT + hwT * 2 * f;
+      const xB = cx - hwB + hwB * 2 * f;
+      ctx.beginPath();
+      ctx.moveTo(xT, yT + 2.4);
+      ctx.quadraticCurveTo((xT + xB) * 0.5, (yT + yB) * 0.5, xB, yB - 2.6);
+      ctx.stroke();
+    }
+
+    // soft highlight along the top scallop edge
+    ctx.strokeStyle = light;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    const segTop = (hwT * 2) / N;
+    for (let i = 0; i < N; i++) {
+      const x0 = cx - hwT + i * segTop;
+      if (i === 0) ctx.moveTo(x0 + 0.8, yT + 2.0);
+      ctx.quadraticCurveTo(x0 + segTop * 0.5, yT - 1.2, x0 + segTop - 0.8, yT + 1.8);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // glitter flecks
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    const bandH = yB - yT;
+    for (const [fx, fy, fr] of [
+      [-hwT * 0.55, bandH * 0.42, 1.1],
+      [-hwT * 0.18, bandH * 0.68, 0.9],
+      [hwT * 0.1, bandH * 0.36, 1.2],
+      [hwT * 0.42, bandH * 0.6, 0.8],
+      [hwT * 0.68, bandH * 0.44, 1.0],
+      [-hwB * 0.38, bandH * 0.82, 0.9],
+      [hwB * 0.28, bandH * 0.85, 1.1],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(cx + fx, yT + fy, fr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   private drawCustomCatBody(
     ctx: CanvasRenderingContext2D,
     s: ResolvedSkin,
@@ -3441,6 +3561,8 @@ export class KuroCatEngine {
   ): void {
     const leftPts: Vec2[] = [];
     const rightPts: Vec2[] = [];
+    let scarfTop: { x: number; y: number; hw: number } | null = null;
+    let scarfBot: { x: number; y: number; hw: number } | null = null;
     const bellySwell = 1 + this.typingHunch * 0.04 + this.sleepAmount * 0.085;
     const headCenter = this.spinePoint(0.24, breath);
     const hcx = headCenter.x + purrShift;
@@ -3489,6 +3611,10 @@ export class KuroCatEngine {
         leftPts.push({ x: sp.x + purrShift - hw, y: sp.y });
         rightPts.push({ x: sp.x + purrShift + hw, y: sp.y });
       }
+      // Capture exact silhouette geometry at the collar band so the knit scarf
+      // always hugs the neck through every face/cheek tuning combination.
+      if (slice.t === 0.411) scarfTop = { x: sp.x, y: sp.y, hw };
+      if (slice.t === 0.507) scarfBot = { x: sp.x, y: sp.y, hw };
     }
 
     const crownRelY = this.spinePoint(0.075, breath).y - hcy - tune.crownLift;
@@ -3780,6 +3906,13 @@ export class KuroCatEngine {
       ctx.lineJoin = 'round';
       ctx.stroke();
       ctx.restore();
+    }
+
+    // 3.5) Knit ring collar (scarf) — scalloped edges hugging the neck base.
+    // Drawn after the silhouette but before whiskers/face so whiskers drape
+    // over it, exactly like a real collar under the cheek fur.
+    if (s.scarfColor && scarfTop && scarfBot) {
+      this.drawKnitCollar(ctx, s, scarfTop, scarfBot, purrShift);
     }
 
     // 4) Ears, face features & eyes in head-space
