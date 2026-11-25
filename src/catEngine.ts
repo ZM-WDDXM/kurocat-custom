@@ -3476,33 +3476,55 @@ export class KuroCatEngine {
     const sag = Math.min(9.5, Math.max(4.2, (yB - yT) * 0.62 + hwT * 0.07));
     const bow = (f: number) => sag * (1 - (2 * f - 1) ** 2);
 
+    // Edge taper: the ring turns behind the neck at both ends, so the band
+    // narrows a touch there instead of ending as a straight slab.
+    const hHalf = (yB - yT) / 2;
+    const edgeZone = 0.18; // outer 18% of the width on each side
+    const edgeK = 0.3; // fraction of the half-height shaved off at the very edge
+    const shrink = (f: number) => {
+      const d = Math.min(f, 1 - f);
+      const t = Math.min(1, d / edgeZone);
+      const e = t * t * (3 - 2 * t);
+      return hHalf * edgeK * (1 - e);
+    };
+
     ctx.save();
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
 
     const bandPath = () => {
       ctx.beginPath();
-      ctx.moveTo(cx - hwT, yT);
+      ctx.moveTo(cx - hwT, yT + shrink(0));
       // top edge: scallops bulging up along the bowed arc
       const segT = (hwT * 2) / N;
       for (let i = 0; i < N; i++) {
         const x0 = cx - hwT + i * segT;
         const fm = (i + 0.5) / N;
         const fe = (i + 1) / N;
-        ctx.quadraticCurveTo(x0 + segT * 0.5, yT - 4.4 + bow(fm), x0 + segT, yT - 0.4 + bow(fe));
+        ctx.quadraticCurveTo(
+          x0 + segT * 0.5,
+          yT - 4.4 + bow(fm) + shrink(fm),
+          x0 + segT,
+          yT - 0.4 + bow(fe) + shrink(fe),
+        );
       }
       // right side, slightly bowed outward
-      ctx.quadraticCurveTo(cx + hwT + 2.4, (yT + yB) * 0.5 + sag * 0.72, cx + hwB, yB);
+      ctx.quadraticCurveTo(cx + hwT + 2.4, (yT + yB) * 0.5 + sag * 0.72, cx + hwB, yB + 0.4 - shrink(1));
       // bottom edge: scallops bulging down (right -> left) along the arc
       const segB = (hwB * 2) / N;
       for (let i = 0; i < N; i++) {
         const x0 = cx + hwB - i * segB;
         const fm = 1 - (i + 0.5) / N;
         const fe = 1 - (i + 1) / N;
-        ctx.quadraticCurveTo(x0 - segB * 0.5, yB + 5.0 + bow(fm), x0 - segB, yB + 0.4 + bow(fe));
+        ctx.quadraticCurveTo(
+          x0 - segB * 0.5,
+          yB + 5.0 + bow(fm) - shrink(fm),
+          x0 - segB,
+          yB + 0.4 + bow(fe) - shrink(fe),
+        );
       }
       // left side back up
-      ctx.quadraticCurveTo(cx - hwT - 2.4, (yT + yB) * 0.5 + sag * 0.72, cx - hwT, yT);
+      ctx.quadraticCurveTo(cx - hwT - 2.4, (yT + yB) * 0.5 + sag * 0.72, cx - hwT, yT - 0.4 + shrink(0));
       ctx.closePath();
     };
 
@@ -3526,8 +3548,13 @@ export class KuroCatEngine {
       const xT = cx - hwT + hwT * 2 * f;
       const xB = cx - hwB + hwB * 2 * f;
       ctx.beginPath();
-      ctx.moveTo(xT, yT + 2.4 + bow(f));
-      ctx.quadraticCurveTo((xT + xB) * 0.5, (yT + yB) * 0.5 + bow(f) + sag * 0.18, xB, yB - 2.6 + bow(f));
+      ctx.moveTo(xT, yT + 2.4 + bow(f) + shrink(f));
+      ctx.quadraticCurveTo(
+        (xT + xB) * 0.5,
+        (yT + yB) * 0.5 + bow(f) + sag * 0.18,
+        xB,
+        yB - 2.6 + bow(f) - shrink(f),
+      );
       ctx.stroke();
     }
 
@@ -3541,8 +3568,13 @@ export class KuroCatEngine {
       const x0 = cx - hwT + i * segTop;
       const fm = (i + 0.5) / N;
       const fe = (i + 1) / N;
-      if (i === 0) ctx.moveTo(x0 + 0.8, yT + 2.0);
-      ctx.quadraticCurveTo(x0 + segTop * 0.5, yT - 1.2 + bow(fm), x0 + segTop - 0.8, yT + 1.8 + bow(fe));
+      if (i === 0) ctx.moveTo(x0 + 0.8, yT + 2.0 + shrink(0));
+      ctx.quadraticCurveTo(
+        x0 + segTop * 0.5,
+        yT - 1.2 + bow(fm) + shrink(fm),
+        x0 + segTop - 0.8,
+        yT + 1.8 + bow(fe) + shrink(fe),
+      );
     }
     ctx.stroke();
     ctx.globalAlpha = 1;

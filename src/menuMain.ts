@@ -465,8 +465,6 @@ function syncPickerUI(): void {
     const lab = document.getElementById(`${id}-v`);
     if (lab) lab.textContent = String(v);
   }
-  const prev = document.getElementById('color-preview');
-  if (prev) prev.style.background = hex;
   drawPickerSv();
 }
 

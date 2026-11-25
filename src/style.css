@@ -310,6 +310,7 @@ html.win7-ulw-mode .tail-picker-bar {
 .color-pop-row {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
   margin-top: 8px;
 }
@@ -371,13 +372,6 @@ html.win7-ulw-mode .tail-picker-bar {
   font-size: 10.5px;
   color: rgba(232, 236, 242, 0.8);
   font-family: monospace;
-}
-
-.color-preview {
-  flex: 1;
-  height: 22px;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
 }
 
 .color-swatch:disabled {
