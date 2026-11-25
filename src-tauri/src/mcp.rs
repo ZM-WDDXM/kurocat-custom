@@ -83,6 +83,8 @@ fn tool_definitions() -> Value {
                     "accentColor": { "type": "string", "description": "Pressed key & clicked mouse highlight hex color" },
                     "accentSideColor": { "type": "string" },
                     "scarfColor": { "type": "string", "description": "Knit collar hex color; null hides the scarf. E.g. '#5b4fa8' purple." },
+                    "scarfPendant": { "type": "boolean", "description": "Hang a small gold bass-clef charm on the knit scarf. Only visible while scarfColor is set. E.g. true." },
+                    "bellCollarColor": { "type": "string", "description": "Bell collar strap hex color; null hides the collar. The bell itself is always gold. E.g. '#d0574f' red." },
                     "bubbleColor": { "type": "string", "description": "Key-press bubble top-face hex color. E.g. '#ffffff' white." },
                             "spots": {
                                 "type": "array",

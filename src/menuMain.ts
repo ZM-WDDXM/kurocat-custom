@@ -427,8 +427,6 @@ function syncUI(): void {
     btn.classList.toggle('active', on);
     btn.setAttribute('aria-checked', on ? 'true' : 'false');
   });
-  const hpVal = document.getElementById('headphone-value');
-  if (hpVal) hpVal.textContent = hpLabels[headphoneMode] || '关闭';
 
   const headerEl = document.getElementById('menu-header');
   if (headerEl && activeCat) {
@@ -449,8 +447,13 @@ type CatColorField =
   | 'rmbColor'
   | 'bellyBibColor'
   | 'scarfColor'
+  | 'bellCollarColor'
   | 'tailColor'
   | 'bubbleColor';
+
+// Factory colours used the first time an accessory is switched on.
+const DEFAULT_SCARF = '#5b4fa8';
+const DEFAULT_COLLAR = '#d0574f';
 
 const COLOR_SPECS: Array<{ inputId: string; field: CatColorField }> = [
   { inputId: 'col-fur', field: 'furColor' },
@@ -461,6 +464,7 @@ const COLOR_SPECS: Array<{ inputId: string; field: CatColorField }> = [
   { inputId: 'col-tail', field: 'tailColor' },
   { inputId: 'col-belly', field: 'bellyBibColor' },
   { inputId: 'col-scarf', field: 'scarfColor' },
+  { inputId: 'col-collar', field: 'bellCollarColor' },
   { inputId: 'col-accent', field: 'accentColor' },
   { inputId: 'col-rmb', field: 'rmbColor' },
   { inputId: 'col-bubble', field: 'bubbleColor' },
@@ -482,6 +486,17 @@ async function saveActiveCat(patch: Partial<CatSkinConfig>): Promise<void> {
   } catch (err) {
     console.error('save_cat failed:', err);
   }
+}
+
+/** Optimistic per-cat patch: paint the UI at once, then persist and broadcast. */
+function applyCatPatch(patch: Partial<CatSkinConfig>): void {
+  const cat = getActiveCat();
+  if (!cat) return;
+  const idx = catList.findIndex((c) => c.id === cat.id);
+  if (idx >= 0) catList[idx] = { ...catList[idx], ...patch };
+  void saveActiveCat(patch);
+  void emit('kuro-cat-preview', { id: cat.id, patch });
+  syncCatColorUI();
 }
 
 function hexToHsv(hex: string): { h: number; s: number; v: number } {
@@ -759,20 +774,21 @@ function wireCatColors(): void {
 }
 
 function wireScarfToggle(): void {
-  const DEFAULT_SCARF = '#5b4fa8';
   document.querySelectorAll<HTMLButtonElement>('[data-scarfstate]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const cat = getActiveCat();
       if (!cat) return;
-      const wantOn = btn.dataset.scarfstate === 'on';
+      const state = btn.dataset.scarfstate;
+      if (state !== 'off' && state !== 'on' && state !== 'pendant') return;
       const isOn = Boolean(cat.scarfColor);
-      if (wantOn === isOn) return;
-      const patch = wantOn
-        ? { scarfColor: cat.scarfColor || DEFAULT_SCARF }
-        : { scarfColor: null };
-      void saveActiveCat(patch as Partial<CatSkinConfig>);
-      void emit('kuro-cat-preview', { id: cat.id, patch });
-      syncCatColorUI();
+      const isPendant = Boolean(cat.scarfPendant);
+      // Swallow clicks on the state that is already active.
+      if (state === 'off' ? !isOn : isOn && (state === 'pendant') === isPendant) return;
+      applyCatPatch(
+        state === 'off'
+          ? { scarfColor: null, scarfPendant: false }
+          : { scarfColor: cat.scarfColor || DEFAULT_SCARF, scarfPendant: state === 'pendant' },
+      );
     });
   });
 }
@@ -786,15 +802,23 @@ function syncCatColorUI(): void {
     swatch.style.background = /^#[0-9a-fA-F]{6}$/.test(v) ? v : '#c8c8c8';
   }
   const scarfOn = Boolean(cat && cat.scarfColor);
+  const scarfState = !scarfOn ? 'off' : cat?.scarfPendant ? 'pendant' : 'on';
   document.querySelectorAll<HTMLButtonElement>('[data-scarfstate]').forEach((btn) => {
-    const on = (btn.dataset.scarfstate === 'on') === scarfOn;
+    const on = btn.dataset.scarfstate === scarfState;
     btn.classList.toggle('active', on);
     btn.setAttribute('aria-checked', on ? 'true' : 'false');
   });
-  const scarfVal = document.getElementById('scarf-value');
-  if (scarfVal) scarfVal.textContent = scarfOn ? '戴' : '不戴';
   const scarfSwatch = document.getElementById('col-scarf') as HTMLButtonElement | null;
   if (scarfSwatch) scarfSwatch.disabled = !scarfOn;
+
+  const collarOn = Boolean(cat && cat.bellCollarColor);
+  document.querySelectorAll<HTMLButtonElement>('[data-collar]').forEach((btn) => {
+    const on = btn.dataset.collar === (collarOn ? 'on' : 'off');
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+  const collarSwatch = document.getElementById('col-collar') as HTMLButtonElement | null;
+  if (collarSwatch) collarSwatch.disabled = !collarOn;
   const delBtn = document.getElementById('btn-delete-cat') as HTMLButtonElement | null;
   if (delBtn) {
     const isCustom = Boolean(cat && !PRESET_CAT_IDS.has(cat.id));
@@ -1019,9 +1043,19 @@ async function bootstrap(): Promise<void> {
     }
 
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-breed], [data-headphonemode], [data-kblayout], [data-kborient], [data-tailmode]',
+      '[data-action], [data-breed], [data-headphonemode], [data-collar], [data-kblayout], [data-kborient], [data-tailmode]',
     );
     if (!target) return;
+
+    const collarAttr = target.dataset.collar;
+    if (collarAttr === 'off' || collarAttr === 'on') {
+      const cat = getActiveCat();
+      if (!cat) return;
+      const next = collarAttr === 'on' ? cat.bellCollarColor || DEFAULT_COLLAR : null;
+      if (next === (cat.bellCollarColor || null)) return;
+      applyCatPatch({ bellCollarColor: next });
+      return;
+    }
 
     const headphoneAttr = target.dataset.headphonemode;
     if (headphoneAttr === 'auto' || headphoneAttr === 'on' || headphoneAttr === 'off') {

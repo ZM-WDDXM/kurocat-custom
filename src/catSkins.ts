@@ -72,6 +72,10 @@ export interface CatSkinConfig {
   /** Mouse right-click highlight override (falls back to auto complementary colour). */
   rmbColor?: string;
   scarfColor?: string | null;
+  /** Bass-clef charm dangling from the knit scarf (needs scarfColor). */
+  scarfPendant?: boolean;
+  /** Bell collar strap colour; null/empty = no collar (the bell is always gold). */
+  bellCollarColor?: string | null;
   /** Key-press bubble top-face colour (defaults to white). */
   bubbleColor?: string;
   /** Saved face/ear tuning for this cat; switching cats loads this. */
@@ -122,6 +126,8 @@ export interface ResolvedSkin {
   accentSideColor: string;
   rmbColor: string | null;
   scarfColor: string | null;
+  scarfPendant: boolean;
+  bellCollarColor: string | null;
   bubbleColor: string;
   spots: CatSpot[];
 }
@@ -204,6 +210,9 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
     accentSideColor: raw.accentSideColor || '#8cb014',
     rmbColor: raw.rmbColor?.trim() || null,
     scarfColor: raw.scarfColor?.trim() || null,
+    // The charm only exists as part of the scarf, so it can never float alone.
+    scarfPendant: Boolean(raw.scarfPendant) && Boolean(raw.scarfColor?.trim()),
+    bellCollarColor: raw.bellCollarColor?.trim() || null,
     bubbleColor: raw.bubbleColor?.trim() || '#ffffff',
     spots: Array.isArray(raw.spots) ? raw.spots : [],
   };

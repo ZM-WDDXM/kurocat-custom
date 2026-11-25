@@ -355,8 +355,11 @@ body.my-cat-open .floating-side-menu {
 }
 
 .accessory-name {
+  flex: none;
+  width: 48px;
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
   color: var(--text-hi);
 }
 
@@ -364,35 +367,55 @@ body.my-cat-open .floating-side-menu {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 11px;
+}
+
+/* One option = a text caption followed by its radio dot. */
+.acc-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: color 0.12s ease;
+}
+
+.acc-opt-label {
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .acc-dot {
-  width: 14px;
-  height: 14px;
+  flex: none;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   border: 1.5px solid var(--line-strong);
   background: var(--bg-panel-solid);
-  padding: 0;
-  cursor: pointer;
   transition: border-color 0.12s ease, background-color 0.12s ease;
 }
 
-.acc-dot:hover {
+.acc-opt:hover {
+  color: var(--text-hi);
+}
+
+.acc-opt:hover .acc-dot {
   border-color: var(--accent-line);
 }
 
-.acc-dot.active {
-  border: 2px solid var(--accent);
-  background: var(--accent);
+.acc-opt.active {
+  color: var(--accent-deep);
+  font-weight: 600;
 }
 
-.accessory-value {
-  flex: none;
-  width: 34px;
-  text-align: right;
-  font-size: 11px;
-  color: var(--accent-deep);
+.acc-opt.active .acc-dot {
+  border: 2px solid var(--accent);
+  background: var(--accent);
 }
 
 .behavior-label-row {
