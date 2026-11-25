@@ -160,7 +160,7 @@ function renderBreedPills(): void {
     btn.className = 'breed-pill';
     btn.dataset.breed = cat.id;
     btn.textContent = cat.name;
-    const accent = cat.accentColor || '#c8f538';
+    const accent = cat.accentColor || '#d99a4e';
     btn.style.setProperty('--pill-accent', accent);
     btn.classList.toggle('active', cat.id === settings.catBreed);
     breedPillsEl.appendChild(btn);
@@ -290,8 +290,8 @@ function syncMenuUI(): void {
 
   const headerEl = document.getElementById('menu-header');
   if (headerEl && activeCat) {
-    headerEl.textContent = `KuroCat ${activeCat.name}`;
-    headerEl.style.color = activeCat.accentColor || '#c8f538';
+    headerEl.textContent = activeCat.name;
+    headerEl.style.setProperty('--cat-accent', activeCat.accentColor || '#d99a4e');
   }
 
   engine.showKeyBubbles = settings.showKeyBubbles;
