@@ -79,7 +79,7 @@ interface SmearFrame {
   alpha: number;
 }
 
-type PawMode = 'idle' | 'curled' | 'poke' | 'mouse' | 'dangle';
+type PawMode = 'idle' | 'curled' | 'poke' | 'mouse';
 
 interface PawState {
   side: 'left' | 'right';
@@ -91,8 +91,6 @@ interface PawState {
   mode: PawMode;
   idleWeight: number;
   curlWeight: number;
-  /// How far this limb has blended into the hanging "picked up" pose.
-  dragWeight: number;
   pokeTime: number;
   impactSquash: number;
   lastActiveAt: number;
@@ -821,17 +819,6 @@ export class KuroCatEngine {
   private headsetSpring = new Spring(0, 5.4, 0.70);
   private headphonesOn = false;
 
-  // Picked-up-by-the-scruff pose. `dragLift` blends the whole deformation
-  // (0 = seated, 1 = hanging), `dragSway` is the low-damped horizontal lag that
-  // makes the body trail behind the window, `dragTrail` the vertical sag.
-  private dragLift = new Spring(0, 3.4, 0.52);
-  private dragSway = new Spring(0, 1.55, 0.30);
-  private dragTrail = new Spring(0, 1.9, 0.38);
-  private dragPrev: { x: number; y: number; t: number } | null = null;
-  private dragVelX = 0;
-  private dragVelY = 0;
-  public dragging = false;
-
   // Alive cat emotional state machine: curious (laser-pointer eyes), sleepy loaf (Zzz), idle fidgets, cross (airplane ears + tail desk-thump!)
   private lastInputAt = performance.now();
   private asleep = false;
@@ -941,7 +928,6 @@ export class KuroCatEngine {
       mode: 'idle',
       idleWeight: 1,
       curlWeight: 0,
-      dragWeight: 0,
       pokeTime: 1,
       impactSquash: 0,
       lastActiveAt: -10000,
@@ -958,7 +944,6 @@ export class KuroCatEngine {
       mode: 'idle',
       idleWeight: 1,
       curlWeight: 0,
-      dragWeight: 0,
       pokeTime: 1,
       impactSquash: 0,
       lastActiveAt: -10000,
@@ -1149,65 +1134,6 @@ export class KuroCatEngine {
     return HEAD_ARC_HW0 + (HEAD_ARC_HW1 - HEAD_ARC_HW0) * (h10 * HEAD_ARC_TANGENT + h01);
   }
 
-  /** Begin/end the "picked up by the scruff" pose. */
-  public setDragging(on: boolean): void {
-    if (this.dragging === on) return;
-    this.dragging = on;
-    this.wakeRendering(performance.now());
-    this.dragPrev = null;
-    this.dragVelX = 0;
-    this.dragVelY = 0;
-    if (on) {
-      // A small kick so the pick-up itself has momentum.
-      this.dragSway.kick(0.34);
-      this.pendantSwing.kick(1.5);
-    } else {
-      // Drop back onto the desk: the lift spring settles the pose, the squash
-      // sells the weight landing.
-      this.squashSpring.kick(0.9);
-      this.deskHopSpring.kick(5.5);
-    }
-  }
-
-  /**
-   * Feed the window position while it is being dragged. The cat never sees
-   * mousemove during a native drag (Rust moves the window), so the caller polls
-   * outerPosition and we derive the velocity that the body lags behind.
-   */
-  public pushDragSample(x: number, y: number, now: number): void {
-    const prev = this.dragPrev;
-    this.dragPrev = { x, y, t: now };
-    if (!prev) return;
-    const dt = (now - prev.t) / 1000;
-    if (dt < 0.004 || dt > 0.25) return;
-    this.dragVelX = (x - prev.x) / dt;
-    this.dragVelY = (y - prev.y) / dt;
-  }
-
-  /**
-   * Advance the picked-up pose springs. Everything is gated on `dragging`, and
-   * each channel snaps to exactly zero once it settles — a seated cat must stay
-   * bit-identical to the pre-drag build.
-   */
-  private stepDragPose(dt: number, now: number): void {
-    if (this.dragging) {
-      // Keep the render loop awake: a 3-second drag must not fall into idle pacing.
-      this.lastInputAt = now;
-      this.dragLift.step(1, dt);
-      this.dragSway.step(Math.max(-1, Math.min(1, -this.dragVelX * 0.0016)), dt);
-      this.dragTrail.step(Math.max(-1, Math.min(1, -this.dragVelY * 0.0012)), dt);
-      return;
-    }
-    this.dragVelX *= Math.exp(-9 * dt);
-    this.dragVelY *= Math.exp(-9 * dt);
-    this.dragLift.step(0, dt);
-    this.dragSway.step(0, dt);
-    this.dragTrail.step(0, dt);
-    if (Math.abs(this.dragLift.x) < 0.004 && Math.abs(this.dragLift.v) < 0.004) this.dragLift.set(0);
-    if (Math.abs(this.dragSway.x) < 0.004 && Math.abs(this.dragSway.v) < 0.004) this.dragSway.set(0);
-    if (Math.abs(this.dragTrail.x) < 0.004 && Math.abs(this.dragTrail.v) < 0.004) this.dragTrail.set(0);
-  }
-
   // ---- Flexible spine coordinate system (exact match to measured 0.3s -> 2.2s shear!) ----
   private spinePoint(t: number, breath: number): Vec2 {
     // t in [0..1]: 0 = ear tips, 1 = seated base on desk
@@ -1222,27 +1148,9 @@ export class KuroCatEngine {
     const hunchY = (this.typingHunch * 13 + this.bodyBob * 3.2 + breath) * shearCurve + swayDipY + sleepSinkY + squashDipY;
     // Slight forward drop when leaning deeply to the mouse
     const leanDropY = Math.abs(this.spineLean) * 6 * shearCurve;
-
-    // Picked up by the scruff: the shoulders stay where the hand holds them, the
-    // body below stretches and hangs, and everything under the neck lags behind
-    // the window. Reference pose: a straight tube with four dangling legs.
-    let tY = t;
-    let dragX = 0;
-    let dragY = 0;
-    const lift = this.dragLift.x;
-    if (lift > 0.0005) {
-      tY = t <= 0.4 ? t : 0.4 + (t - 0.4) * (1 + 0.27 * lift);
-      const hang = Math.min(1, Math.max(0, (t - 0.35) / 0.55));
-      dragX = this.dragSway.x * (9 + 20 * hang);
-      dragY = -18 * lift + this.dragTrail.x * 11 * hang;
-      // The pull is on the scruff, so the crown is carried slightly higher than
-      // the body: the head hangs from the neck instead of floating above it.
-      dragY -= 3.5 * lift * Math.max(0, 1 - t / 0.3);
-      leanX *= 1 - lift;
-    }
     return {
-      x: this.catCenterX + leanX + dragX,
-      y: this.catTopY + tY * this.catHeight + hunchY + leanDropY + dragY,
+      x: this.catCenterX + leanX,
+      y: this.catTopY + t * this.catHeight + hunchY + leanDropY,
     };
   }
 
@@ -1812,7 +1720,6 @@ export class KuroCatEngine {
 
   private update(dt: number, now: number): void {
     this.elapsed += dt;
-    this.stepDragPose(dt, now);
 
     // Cross-platform lost-MouseUp safety fallback (Fixes #4 on macOS/Linux/web; Windows also reconciles via GetAsyncKeyState)
     const MOUSE_STUCK_FALLBACK_MS = 10_000;
@@ -2004,20 +1911,17 @@ export class KuroCatEngine {
     this.bodyBob = Math.max(0, this.bodyBob - dt * 11.5);
     this.kbBounce = Math.max(0, this.kbBounce - dt * 15);
 
-    // A hanging cat owns its own pose: the mouse/typing channels fade out.
-    const dragL = this.dragLift.x;
     // Playful left-right body & head groove sway during pure typing
     const pureTypingActive = isTypingRecently && this.leftPaw.mode !== 'mouse';
     if (pureTypingActive) {
       this.typingGroovePhase += dt * (4.8 + this.typingEnergy * 5.2);
     }
     const grooveWave = Math.sin(this.typingGroovePhase) * (0.58 + this.typingEnergy * 0.44);
-    const targetTypingSway =
-      (pureTypingActive
-        ? Math.max(-1.1, Math.min(1.1, grooveWave * 0.72 + this.lastKeyBias * 0.55))
-        : this.leftPaw.mode === 'mouse' && isTypingRecently
-          ? Math.sin(this.typingGroovePhase) * 0.16
-          : 0) * (1 - dragL);
+    const targetTypingSway = pureTypingActive
+      ? Math.max(-1.1, Math.min(1.1, grooveWave * 0.72 + this.lastKeyBias * 0.55))
+      : this.leftPaw.mode === 'mouse' && isTypingRecently
+        ? Math.sin(this.typingGroovePhase) * 0.16
+        : 0;
     const swayAcc = (targetTypingSway - this.typingSway) * 118 - this.typingSwayVel * 12.5;
     this.typingSwayVel += swayAcc * dt;
     this.typingSway = Math.max(-1.2, Math.min(1.2, this.typingSway + this.typingSwayVel * dt));
@@ -2033,7 +1937,7 @@ export class KuroCatEngine {
       const tailDir = Math.max(-1, Math.min(1, (this.catTail.tipX - this.catCenterX) / (this.kbWidth * 0.5)));
       targetLean = tailDir * 0.14 * this.catTail.reach;
     }
-    this.spineLean = this.spineLeanSpring.step(targetLean * (1 - dragL), dt);
+    this.spineLean = this.spineLeanSpring.step(targetLean, dt);
 
     // Stable neutral eye reference (no feedback wobble when spine leans toward the mouse!)
     const eyeRefRelX = this.catCenterX / this.logicalW;
@@ -2060,7 +1964,7 @@ export class KuroCatEngine {
       fidgetTilt +
       curiousCock +
       sleepTilt;
-    this.headTilt = this.headTiltSpring.step(desiredHeadTilt * (1 - dragL), dt) + wakeShake;
+    this.headTilt = this.headTiltSpring.step(desiredHeadTilt, dt) + wakeShake;
 
     this.petEnergy = Math.max(0, this.petEnergy - dt * (this.cursorOverCat ? 0.22 : 1.15));
     this.lastDt = dt;
@@ -2284,21 +2188,6 @@ export class KuroCatEngine {
   }
 
   private updatePaw(paw: PawState, dt: number, now: number): void {
-    // Hanging from the scruff: the limb stops tracking the mouse and the keys
-    // entirely and blends into the dangling pose.
-    if (this.dragging) {
-      paw.mode = 'dangle';
-      const rate = 1 - Math.exp(-14 * dt);
-      paw.dragWeight += (1 - paw.dragWeight) * rate;
-      paw.idleWeight += (0 - paw.idleWeight) * rate;
-      paw.curlWeight += (0 - paw.curlWeight) * rate;
-      paw.smears.length = 0;
-      return;
-    }
-    if (paw.dragWeight > 0) {
-      paw.dragWeight += (0 - paw.dragWeight) * (1 - Math.exp(-12 * dt));
-      if (paw.dragWeight < 0.01) paw.dragWeight = 0;
-    }
     const liveMouseX = this.mouseBaseX + this.mouseOffsetX;
     const liveMouseY = this.mouseBaseY + this.mouseOffsetY;
     const heldKey = this.latestHeldKeyFor(paw.side);
@@ -2407,10 +2296,8 @@ export class KuroCatEngine {
     const purrShift = this.squintAmount > 0.4 ? Math.sin(this.elapsed * 22) * 0.45 * this.squintAmount : 0;
 
     // Layer 1: Mini mouse & mechanical keyboard (both hop organically on grumpy tail desk-slam!)
-    // They fade out while the cat is lifted: the desk does not follow the hand.
-    const kbAlpha = Math.max(0, 1 - this.dragLift.x);
-    this.drawMiniMouse(ctx, kbAlpha);
-    this.drawKeyboard(ctx, kbAlpha);
+    this.drawMiniMouse(ctx);
+    this.drawKeyboard(ctx);
 
     // Layer 2: Plush cat tail (above keyboard so near-tail key pats & angry desk-thumps land cleanly, yet tucked behind hip!)
     this.drawTail(ctx);
@@ -2572,11 +2459,9 @@ export class KuroCatEngine {
         : 0;
     const swayAmp = (1.4 + this.typingEnergy * 2.2) * (1 - this.sleepAmount * 0.85);
     const gentleDrift = Math.sin(this.elapsed * (0.9 + this.typingEnergy * 1.4)) * swayAmp;
-    // Hanging, the tail leaves the body lower — right at the hip, where a cat's
-    // tail actually starts — so it can trail down past the feet.
-    const hipRight = this.spinePoint(0.84 - 0.10 * this.dragLift.x, 0);
+    const hipRight = this.spinePoint(0.84, 0);
 
-    const startX = hipRight.x + 56 - 22 * this.dragLift.x;
+    const startX = hipRight.x + 56;
     const startY = hipRight.y - 2 + this.sleepAmount * 14;
     let restCp1X = startX + 34;
     let restCp1Y = startY + 4 + gentleDrift * 0.25;
@@ -2645,33 +2530,12 @@ export class KuroCatEngine {
     const patCp2X = nearCp2X + (farCp2X - nearCp2X) * crossLeft;
     const patCp2Y = nearCp2Y + (farCp2Y - nearCp2Y) * crossLeft;
 
-    let cp1X = restCp1X + (patCp1X - restCp1X) * smoothR;
-    let cp1Y = restCp1Y + (patCp1Y - restCp1Y) * smoothR;
-    let cp2X = restCp2X + (patCp2X - restCp2X) * smoothR;
-    let cp2Y = restCp2Y + (patCp2Y - restCp2Y) * smoothR;
-    let endX = restEndX + (patEndX - restEndX) * smoothR;
-    let endY = restEndY + (patEndY - restEndY) * smoothR;
-
-    // Hanging by the scruff: the tail gives up its upward S-hook and drags down
-    // behind the hip, tip curling back up — same read as the reference pose.
-    const tailLift = this.dragLift.x;
-    if (tailLift > 0.005) {
-      // Out of the hip, down past the feet, tip curling gently back up — the
-      // root is tucked inside the silhouette so it grows out of the hip instead
-      // of floating beside the waist.
-      const d1X = startX + 30;
-      const d1Y = startY + 34;
-      const d2X = startX + 64;
-      const d2Y = startY + 168;
-      const dEndX = startX + 52 + this.dragSway.x * 9;
-      const dEndY = startY + 146 + gentleDrift * 0.4;
-      cp1X += (d1X - cp1X) * tailLift;
-      cp1Y += (d1Y - cp1Y) * tailLift;
-      cp2X += (d2X - cp2X) * tailLift;
-      cp2Y += (d2Y - cp2Y) * tailLift;
-      endX += (dEndX - endX) * tailLift;
-      endY += (dEndY - endY) * tailLift;
-    }
+    const cp1X = restCp1X + (patCp1X - restCp1X) * smoothR;
+    const cp1Y = restCp1Y + (patCp1Y - restCp1Y) * smoothR;
+    const cp2X = restCp2X + (patCp2X - restCp2X) * smoothR;
+    const cp2Y = restCp2Y + (patCp2Y - restCp2Y) * smoothR;
+    const endX = restEndX + (patEndX - restEndX) * smoothR;
+    const endY = restEndY + (patEndY - restEndY) * smoothR;
     const tipAngle = Math.atan2(endY - cp2Y, endX - cp2X);
     const tipSquash = this.catTail.impactSquash * smoothR;
 
@@ -2701,7 +2565,7 @@ export class KuroCatEngine {
 
     if (this.customSkin) {
       const s = this.customSkin;
-      const tailW = (s.tailFluffy ? 20.0 : 16.0) * (1 - 0.25 * this.dragLift.x);
+      const tailW = s.tailFluffy ? 20.0 : 16.0;
       if (s.outlineColor) {
         ctx.shadowColor = 'rgba(30, 32, 40, 0.22)';
         ctx.shadowBlur = 4;
@@ -2729,8 +2593,6 @@ export class KuroCatEngine {
       ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY);
       ctx.stroke();
 
-      // Hanging: the round line cap already gives a blunt tip, so nothing extra
-      // is drawn here — an added disc read as a bead stuck on the end.
       if (s.tailFluffy) {
         ctx.fillStyle = s.tailTipColor;
         ctx.beginPath();
@@ -3001,7 +2863,7 @@ export class KuroCatEngine {
 
 
 
-  private drawMiniMouse(ctx: CanvasRenderingContext2D, alpha = 1): void {
+  private drawMiniMouse(ctx: CanvasRenderingContext2D): void {
     const mx = this.mouseBaseX + this.mouseOffsetX;
     const my = this.mouseBaseY + this.mouseOffsetY + this.deskHopY * 1.35;
     const rx = 18.5;
@@ -3012,7 +2874,6 @@ export class KuroCatEngine {
     const colors = this.getMouseButtonColors();
 
     ctx.save();
-    ctx.globalAlpha = alpha;
     ctx.translate(mx, my);
     ctx.rotate(-0.06);
 
@@ -3143,7 +3004,7 @@ export class KuroCatEngine {
     ctx.restore();
   }
 
-  private drawKeyboard(ctx: CanvasRenderingContext2D, alpha = 1): void {
+  private drawKeyboard(ctx: CanvasRenderingContext2D): void {
     const layout = getKeyboardLayout(this.keyboardLayout);
     const isCatFacing = this.keyboardOrientation === 'cat';
     const is108 = this.keyboardLayout === '108';
@@ -3153,7 +3014,6 @@ export class KuroCatEngine {
     const innerH = this.kbHeight - padY * 2;
 
     ctx.save();
-    ctx.globalAlpha = alpha;
     ctx.translate(this.kbCenterX, this.kbCenterY + this.kbBounce * 1.1 + this.deskHopY);
     ctx.rotate(this.kbTiltRad);
 
@@ -3366,7 +3226,7 @@ export class KuroCatEngine {
 
     if (this.privacyClose > 0.08) {
       ctx.save();
-      ctx.globalAlpha = alpha * this.privacyClose;
+      ctx.globalAlpha = this.privacyClose;
       ctx.fillStyle = 'rgba(15, 20, 32, 0.74)';
       this.trapezoidPath(ctx, topHalfW - 2, botHalfW - 2, -halfH + 1.5, halfH - 1.5, 5.5);
       ctx.fill();
@@ -3421,14 +3281,10 @@ export class KuroCatEngine {
 
 
   private drawPaw(ctx: CanvasRenderingContext2D, paw: PawState, breath: number): void {
-    // 0) Dangling by the scruff: two straight legs hanging over the belly.
-    const hang = paw.dragWeight;
-    if (hang > 0.02) this.drawDanglePaw(ctx, paw, breath, hang);
-
     // 1) Seated idle vertical front legs (EXACT 4 clean lines of ORIG 0.3s!) OR planted diagonal supporting leg (ORIG 2.2s!)
-    if (paw.idleWeight * (1 - hang) > 0.05) {
+    if (paw.idleWeight > 0.05) {
       ctx.save();
-      ctx.globalAlpha = paw.idleWeight * (1 - hang);
+      ctx.globalAlpha = paw.idleWeight;
 
       if (paw.side === 'right' && this.leftPaw.mode === 'mouse') {
         const sh = this.getLiveShoulder(paw, breath);
@@ -3454,12 +3310,12 @@ export class KuroCatEngine {
     }
 
     // 2) Continuous bent articulated curled chest arm (8.3s / 10.6s / 23.2s / 26.2s!)
-    if (paw.curlWeight * (1 - hang) > 0.05) {
-      this.drawBentCurledArm(ctx, paw, breath, paw.curlWeight * (1 - hang));
+    if (paw.curlWeight > 0.05) {
+      this.drawBentCurledArm(ctx, paw, breath, paw.curlWeight);
     }
 
     // 3) Plump velvety poking / mouse-holding cat arm!
-    const activeArmWeight = Math.max(0, 1 - paw.idleWeight - paw.curlWeight) * (1 - hang);
+    const activeArmWeight = Math.max(0, 1 - paw.idleWeight - paw.curlWeight);
     if (activeArmWeight > 0.05) {
       const sh = this.getLiveShoulder(paw, breath);
       const px = paw.pos.x;
@@ -3484,66 +3340,6 @@ export class KuroCatEngine {
       this.drawPlumpCatArm(ctx, paw.side, sh.x, sh.y, px, py, paw.impactSquash, paw.mode !== 'mouse', false);
       ctx.restore();
     }
-  }
-
-  /**
-   * Two front legs hanging straight down the front of the body, as when a cat
-   * is lifted by the scruff: thin parallel limbs pasted on the belly, paws about
-   * a fifth of a body-height above the bottom edge (matches the reference pose).
-   */
-  private drawDanglePaw(
-    ctx: CanvasRenderingContext2D,
-    paw: PawState,
-    breath: number,
-    weight: number,
-  ): void {
-    const s = this.customSkin;
-    const sign = paw.side === 'left' ? -1 : 1;
-    const top = this.spinePoint(0.56, breath);
-    const bot = this.spinePoint(0.92, breath);
-    // 0.45 of the belly half-width, the same fraction the seated legs use.
-    const x = top.x + sign * 26.5;
-    const half = 6.8;
-    const y0 = top.y;
-    const y1 = bot.y;
-    const legInk = s.legLineColor || 'rgba(140, 130, 120, 0.45)';
-
-    ctx.save();
-    ctx.globalAlpha = weight;
-    ctx.fillStyle = s.pawColor;
-    ctx.beginPath();
-    ctx.ellipse(x, (y0 + y1) / 2, half, (y1 - y0) / 2, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Two crisp side lines, not a closed outline: the leg has to melt into the
-    // belly at the top instead of showing a seam across it.
-    ctx.strokeStyle = legInk;
-    ctx.lineWidth = 1.3;
-    ctx.lineCap = 'round';
-    for (const sx of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(x + sx * half, y0 + 20);
-      ctx.quadraticCurveTo(x + sx * half, y1 - 12, x + sx * half * 0.80, y1 - 6);
-      ctx.stroke();
-    }
-    // Rounded pad at the tip: clearly wider than the leg and outlined all the
-    // way round, so the hanging foot reads as a foot and not a blunt stick.
-    ctx.beginPath();
-    ctx.ellipse(x, y1 - 5.0, 9.2, 6.0, 0, 0, Math.PI * 2);
-    ctx.fillStyle = s.pawColor;
-    ctx.fill();
-    ctx.globalAlpha = weight * 0.7;
-    ctx.strokeStyle = legInk;
-    ctx.lineWidth = 1.15;
-    ctx.stroke();
-    // Two toe dots so the paw still reads as a paw from across the screen.
-    ctx.globalAlpha = weight * 0.5;
-    ctx.fillStyle = s.pawOutlineColor || s.outlineColor || 'rgba(120, 110, 100, 0.6)';
-    for (const dx of [-2.9, 2.9]) {
-      ctx.beginPath();
-      ctx.arc(x + dx, y1 - 3.6, 1.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
   }
 
   private drawKeyBubbles(ctx: CanvasRenderingContext2D): void {
@@ -3704,10 +3500,8 @@ export class KuroCatEngine {
     const cx = (top.x + bot.x) * 0.5 + purrShift;
     // Slimmer band: keep the slice centre, use 2/3 of the captured height.
     const bandH0 = bot.y - top.y + 1;
-    // Lifted, the scarf slides down a touch, uncovering the scruff swelling.
-    const neckDrop = this.dragLift.x * 3.5;
-    let yT = top.y - 0.5 + bandH0 / 6 + neckDrop;
-    let yB = bot.y + 0.5 - bandH0 / 6 + neckDrop;
+    let yT = top.y - 0.5 + bandH0 / 6;
+    let yB = bot.y + 0.5 - bandH0 / 6;
     const hwT = top.hw + 3.4;
     const hwB = bot.hw + 4.4;
     const col = s.scarfColor!;
@@ -4187,20 +3981,6 @@ export class KuroCatEngine {
       // right under the ear before the body swells again, which reads as a kink.
       // A fuller face pulls a little more of the jaw with it.
       hw += (3.4 + tune.cheekFull * 2.0) * Math.exp(-(((slice.t - 0.415) / 0.072) ** 2));
-      // Picked up by the scruff: the seated pear does not square off — it just
-      // slims a little from the chest down and hangs a touch longer, keeping the
-      // round seat at the bottom. The scruff itself bunches into a soft swelling
-      // under the jaw, which is what sells "held by the neck".
-      const dragLift = this.dragLift.x;
-      if (dragLift > 0.0005) {
-        const bs = Math.min(1, Math.max(0, (slice.t - 0.40) / 0.26));
-        const bsS = bs * bs * (3 - 2 * bs);
-        hw *= 1 - 0.12 * dragLift * bsS;
-        // Scruff swelling: the skin bunched under the jaw pushes the neck out on
-        // both sides, which is the read that says "held by the neck".
-        const scruff = Math.exp(-(((slice.t - 0.345) / 0.048) ** 2));
-        hw *= 1 + 0.16 * dragLift * scruff;
-      }
 
       if (slice.t <= 0.38) {
         const tiltW = slice.t <= 0.30 ? 1.0 : (0.42 - slice.t) / 0.12;
@@ -4230,70 +4010,24 @@ export class KuroCatEngine {
     ctx.shadowBlur = s.isDarkBase ? 1.6 : 5;
     if (!s.isDarkBase) ctx.shadowOffsetY = 2;
 
-    // 1) Grounded hind paws always rendered in seated posture (no idle disappear/blink; Fixes #1).
-    // Lifted by the scruff they fade out and two dangling legs take over.
-    const hindLift = this.dragLift.x;
+    // 1) Grounded hind paws always rendered in seated posture (no idle disappear/blink; Fixes #1)
     ctx.fillStyle = s.pawColor;
     ctx.strokeStyle = s.pawOutlineColor || s.outlineColor || 'transparent';
     ctx.lineWidth = 1.85;
-    if (hindLift < 0.99) {
-      ctx.save();
-      ctx.globalAlpha = 1 - hindLift;
-      for (const [fx, fy, rx, ry] of [
-        [basePt.x - 42, basePt.y - 3, 14.5, 11.5],
-        [basePt.x + 32, basePt.y - 1, 15.0, 11.5],
-      ]) {
-        ctx.beginPath();
-        ctx.ellipse(fx, fy, rx, ry, 0, 0, Math.PI * 2);
-        ctx.fill();
-        if (s.pawOutlineColor || s.outlineColor) {
-          ctx.save();
-          ctx.shadowBlur = 0;
-          ctx.shadowOffsetY = 0;
-          ctx.stroke();
-          ctx.restore();
-        }
-      }
-      ctx.restore();
-    }
-    if (hindLift > 0.01) {
-      // Hind legs hang straight down past the bottom edge: a short, slightly
-      // sturdier pair than the front ones, each ending in a round foot.
-      const hindInk = s.legLineColor || 'rgba(140, 130, 120, 0.45)';
-      ctx.save();
-      for (const side of [-1, 1] as const) {
-        const hx = basePt.x + side * 33;
-        const topY = basePt.y - 14;
-        const legBot = basePt.y + 46;
-        const legR = 8.2;
-        ctx.globalAlpha = hindLift;
-        ctx.fillStyle = s.pawColor;
-        ctx.beginPath();
-        ctx.ellipse(hx, (topY + legBot) / 2, legR, (legBot - topY) / 2, 0, 0, Math.PI * 2);
-        ctx.fill();
-        // Side lines, faded at the top where the leg grows out of the body.
-        ctx.globalAlpha = hindLift * 0.5;
-        ctx.strokeStyle = hindInk;
-        ctx.lineWidth = 1.2;
-        ctx.lineCap = 'round';
-        for (const sx of [-1, 1]) {
-          ctx.beginPath();
-          ctx.moveTo(hx + sx * legR, topY + 16);
-          ctx.lineTo(hx + sx * legR, legBot - 8);
-          ctx.stroke();
-        }
-        // Rounded foot, a little wider than the leg so it never reads as a spike.
-        ctx.globalAlpha = hindLift;
-        ctx.beginPath();
-        ctx.ellipse(hx, legBot - 1.5, 9.3, 6.1, 0, 0, Math.PI * 2);
-        ctx.fillStyle = s.pawColor;
-        ctx.fill();
-        ctx.globalAlpha = hindLift * 0.6;
-        ctx.strokeStyle = hindInk;
-        ctx.lineWidth = 1.1;
+    for (const [fx, fy, rx, ry] of [
+      [basePt.x - 42, basePt.y - 3, 14.5, 11.5],
+      [basePt.x + 32, basePt.y - 1, 15.0, 11.5],
+    ]) {
+      ctx.beginPath();
+      ctx.ellipse(fx, fy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (s.pawOutlineColor || s.outlineColor) {
+        ctx.save();
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
         ctx.stroke();
+        ctx.restore();
       }
-      ctx.restore();
     }
 
     // 2) Unified flexible body path

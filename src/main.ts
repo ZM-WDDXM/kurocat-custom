@@ -823,33 +823,14 @@ async function bootstrap(): Promise<void> {
       if (settings.clickThroughLocked && !altOverride && !e.altKey) return;
       canvas.classList.add('pet-dragging');
       void invoke('set_dragging', { dragging: true });
-      engine.setDragging(true);
-      // The native drag moves the window, so JS never sees mousemove here: poll
-      // the window position and let the engine derive the lagging velocity that
-      // makes the body swing behind the hand.
-      let polling = true;
-      void (async () => {
-        const dpr = await getCurrentWindow().scaleFactor().catch(() => 1);
-        while (polling) {
-          try {
-            const p = await getCurrentWindow().outerPosition();
-            engine.pushDragSample(p.x / dpr, p.y / dpr, performance.now());
-          } catch {
-            /* window busy or closing */
-          }
-          await new Promise((r) => setTimeout(r, 16));
-        }
-      })();
       try {
         const nativeHandled = await invoke<boolean>('start_pet_drag').catch(() => false);
         if (!nativeHandled) {
           await getCurrentWindow().startDragging();
         }
       } finally {
-        polling = false;
         canvas.classList.remove('pet-dragging');
         engine.onMouseUp('left');
-        engine.setDragging(false);
         void invoke('set_dragging', { dragging: false });
         void invoke('save_window_pos');
       }
