@@ -458,7 +458,10 @@ function syncPickerUI(): void {
     ['rgb-b', b],
   ] as const) {
     const el = document.getElementById(id) as HTMLInputElement | null;
-    if (el) el.value = String(v);
+    if (el) {
+      el.value = String(v);
+      el.style.setProperty('--pct', `${((v / 255) * 100).toFixed(1)}%`);
+    }
     const lab = document.getElementById(`${id}-v`);
     if (lab) lab.textContent = String(v);
   }
@@ -582,6 +585,7 @@ function wireCatColors(): void {
       const g = Number((document.getElementById('rgb-g') as HTMLInputElement).value);
       const b = Number((document.getElementById('rgb-b') as HTMLInputElement).value);
       picker.hsv = rgbToHsv(r, g, b);
+      el.style.setProperty('--pct', `${((Number(el.value) / 255) * 100).toFixed(1)}%`);
       applyPickerColor(false);
     });
     el.addEventListener('change', () => applyPickerColor(true));

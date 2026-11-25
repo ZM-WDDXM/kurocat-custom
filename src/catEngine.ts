@@ -3459,8 +3459,10 @@ export class KuroCatEngine {
     purrShift: number,
   ): void {
     const cx = (top.x + bot.x) * 0.5 + purrShift;
-    const yT = top.y - 0.5;
-    const yB = bot.y + 0.5;
+    // Slimmer band: keep the slice centre, use 2/3 of the captured height.
+    const bandH0 = bot.y - top.y + 1;
+    let yT = top.y - 0.5 + bandH0 / 6;
+    let yB = bot.y + 0.5 - bandH0 / 6;
     const hwT = top.hw + 3.4;
     const hwB = bot.hw + 4.4;
     const col = s.scarfColor!;
