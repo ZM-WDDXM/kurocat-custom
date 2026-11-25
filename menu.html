@@ -25,9 +25,27 @@
       <div class="tab-body" id="menu-tab-body">
         <!-- Tab 1: Appearance & Interaction -->
         <div class="tab-panel" data-tab-panel="appearance">
-          <div class="menu-scale-row">
-            <span class="menu-scale-label">角色外观</span>
-            <div class="breed-pills" id="breed-pills"></div>
+          <div class="menu-scale-row" id="cat-rail-row">
+            <span class="menu-scale-label">猫舍</span>
+            <div class="cat-rail" id="breed-pills"></div>
+          </div>
+
+          <div class="menu-scale-row" id="accessory-row">
+            <span class="menu-scale-label">配饰</span>
+            <div class="accessory-card">
+              <button class="menu-item" data-action="toggle-scarf" type="button" title="给猫戴上一条针织围脖">
+                <span>围脖</span>
+                <span class="menu-check" id="chk-scarf"></span>
+              </button>
+              <div class="accessory-modes" id="headphone-row">
+                <span class="accessory-name">电竞耳机</span>
+                <div class="render-mode-pills">
+                  <button class="kb-pill active" data-headphonemode="off" type="button" title="不戴耳机">关闭</button>
+                  <button class="kb-pill" data-headphonemode="auto" type="button" title="检测到玩游戏时自动戴上电竞耳机，退出后自动摘下">游戏自动</button>
+                  <button class="kb-pill" data-headphonemode="on" type="button" title="随时一直戴着电竞耳机">常戴</button>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div class="menu-scale-row" id="face-tuning-row">
@@ -60,10 +78,6 @@
               <label class="color-item"><button type="button" class="color-swatch" id="col-belly" data-field="bellyBibColor" title="肚皮"></button><span>肚皮</span></label>
               <label class="color-item"><button type="button" class="color-swatch" id="col-scarf" data-field="scarfColor" title="围脖"></button><span>围脖</span></label>
             </div>
-            <button class="menu-item scarf-toggle" data-action="toggle-scarf" type="button">
-              <span>戴围脖</span>
-              <span class="menu-check" id="chk-scarf"></span>
-            </button>
             <div class="color-pop" id="color-pop" hidden>
               <div class="color-mode-tabs">
                 <button class="kb-pill active" data-colormode="hsv" type="button">色板</button>
@@ -93,15 +107,6 @@
             </div>
           </div>
 
-          <div class="menu-scale-row" id="headphone-row">
-            <span class="menu-scale-label">电竞耳机</span>
-            <div class="render-mode-pills">
-              <button class="kb-pill active" data-headphonemode="off" type="button" title="不戴耳机">关闭</button>
-              <button class="kb-pill" data-headphonemode="auto" type="button" title="检测到玩游戏时自动戴上电竞耳机，退出后自动摘下">游戏自动</button>
-              <button class="kb-pill" data-headphonemode="on" type="button" title="随时一直戴着电竞耳机">常戴</button>
-            </div>
-          </div>
-
           <div class="menu-scale-row">
             <div class="scale-header">
               <span class="menu-scale-label">尺寸缩放</span>
@@ -127,6 +132,9 @@
 
           <div class="menu-sep"></div>
 
+          <div class="menu-scale-row behavior-label-row">
+            <span class="menu-scale-label">行为</span>
+          </div>
           <button class="menu-item" data-action="toggle-privacy" title="检测到输入密码时猫猫自动闭眼并隐藏全部按键">
             <span>输密码自动闭眼防偷窥</span>
             <span class="menu-check" id="chk-privacy">✓</span>

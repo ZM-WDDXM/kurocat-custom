@@ -160,7 +160,7 @@ function renderBreedPills(): void {
     btn.className = 'breed-pill';
     btn.dataset.breed = cat.id;
     btn.textContent = cat.name;
-    const accent = cat.accentColor || '#d99a4e';
+    const accent = cat.accentColor || '#f2a25c';
     btn.style.setProperty('--pill-accent', accent);
     btn.classList.toggle('active', cat.id === settings.catBreed);
     breedPillsEl.appendChild(btn);

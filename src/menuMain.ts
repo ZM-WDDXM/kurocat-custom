@@ -194,6 +194,17 @@ function wireFaceTuning(): void {
         }
       })();
     });
+    // Double-click the numeric readout to reset just this one slider.
+    const out = document.getElementById(spec.valueId);
+    if (out) {
+      out.title = '双击复位这一项';
+      out.addEventListener('dblclick', () => {
+        const def = (DEFAULT_FACE_TUNING[spec.key] ?? 0) * spec.factor;
+        input.value = String(def);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    }
   }
 }
 
@@ -203,12 +214,27 @@ function renderBreedPills(): void {
   for (const cat of catList) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'breed-pill';
+    btn.className = 'cat-slot';
     btn.dataset.breed = cat.id;
-    btn.textContent = cat.name;
-    const accent = cat.accentColor || (cat.id === 'ragdoll' ? '#7ac7ff' : '#d99a4e');
+    btn.title = cat.name;
+    const accent = cat.accentColor || (cat.id === 'ragdoll' ? '#7ac7ff' : '#f2a25c');
     btn.style.setProperty('--pill-accent', accent);
     btn.classList.toggle('active', cat.id === settings.catBreed);
+    // Tiny SVG cat face coloured by each cat's own palette — no engine needed.
+    const fur = /^#[0-9a-fA-F]{6}$/.test(cat.furColor || '') ? cat.furColor! : '#fffdfb';
+    const inner = /^#[0-9a-fA-F]{6}$/.test(cat.earInnerColor || '') ? cat.earInnerColor! : '#f9c8ce';
+    const outline = /^#[0-9a-fA-F]{6}$/.test(cat.outlineColor || '') ? cat.outlineColor! : '#8a8178';
+    const scarf = cat.scarfColor && /^#[0-9a-fA-F]{6}$/.test(cat.scarfColor) ? cat.scarfColor : null;
+    btn.innerHTML = `
+      <svg class="cat-avatar" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M8 12 L11 2.5 L17.5 9 Z" fill="${fur}" stroke="${outline}" stroke-width="1.1" stroke-linejoin="round"/>
+        <path d="M24 12 L21 2.5 L14.5 9 Z" fill="${fur}" stroke="${outline}" stroke-width="1.1" stroke-linejoin="round"/>
+        <path d="M9.8 10.6 L11.3 5.6 L14.6 8.9 Z" fill="${inner}"/>
+        <path d="M22.2 10.6 L20.7 5.6 L17.4 8.9 Z" fill="${inner}"/>
+        <circle cx="16" cy="18.5" r="10" fill="${fur}" stroke="${outline}" stroke-width="1.1"/>
+        ${scarf ? `<path d="M7.6 25.4 Q16 30.2 24.4 25.4 L24.4 28.6 Q16 33.4 7.6 28.6 Z" fill="${scarf}"/>` : ''}
+      </svg>
+      <span class="cat-name">${cat.name}</span>`;
     breedPillsEl.appendChild(btn);
   }
 }

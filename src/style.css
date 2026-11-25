@@ -258,11 +258,91 @@ html.win7-ulw-mode .tail-picker-bar {
   background: var(--pill-accent, var(--accent));
 }
 
+/* Cat rail: face-avatar chips, one row that wraps when the cattery grows. */
+.cat-rail {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  gap: 5px 3px;
+}
+
+.cat-slot {
+  border: none;
+  background: transparent;
+  padding: 3px 0 2px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  border-radius: 8px;
+  transition: background 0.12s ease;
+}
+
+.cat-slot:hover {
+  background: rgba(90, 70, 50, 0.08);
+}
+
+.cat-slot .cat-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: block;
+}
+
+.cat-slot.active .cat-avatar {
+  outline: 2px solid var(--pill-accent, var(--accent));
+  outline-offset: 1.5px;
+}
+
+.cat-slot .cat-name {
+  font-size: 9.5px;
+  color: var(--text-mute);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cat-slot.active .cat-name {
+  color: var(--accent-deep);
+  font-weight: 600;
+}
+
+/* Accessory card: one fixed row per accessory (toggle or mode pills). */
+.accessory-card {
+  background: var(--bg-inset);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.accessory-card .menu-item {
+  border-radius: 7px;
+}
+
+.accessory-modes {
+  padding: 5px 9px 7px;
+}
+
+.accessory-name {
+  display: block;
+  font-size: 11px;
+  color: var(--text-mid);
+  margin-bottom: 4px;
+}
+
+.behavior-label-row {
+  padding-bottom: 0;
+}
+
 .color-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 5px 10px;
-  width: 168px; /* compact block on the left side so it never covers the cat */
+  width: 200px; /* compact block on the left side so it never covers the cat */
   margin-right: auto;
 }
 
@@ -495,6 +575,7 @@ html.win7-ulw-mode .tail-picker-bar {
   font-size: 10px;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+  cursor: pointer;
 }
 
 .scale-header {
