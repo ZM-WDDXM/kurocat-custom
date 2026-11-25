@@ -1231,10 +1231,13 @@ export class KuroCatEngine {
     let dragY = 0;
     const lift = this.dragLift.x;
     if (lift > 0.0005) {
-      tY = t <= 0.4 ? t : 0.4 + (t - 0.4) * (1 + 0.22 * lift);
+      tY = t <= 0.4 ? t : 0.4 + (t - 0.4) * (1 + 0.27 * lift);
       const hang = Math.min(1, Math.max(0, (t - 0.35) / 0.55));
       dragX = this.dragSway.x * (9 + 20 * hang);
       dragY = -18 * lift + this.dragTrail.x * 11 * hang;
+      // The pull is on the scruff, so the crown is carried slightly higher than
+      // the body: the head hangs from the neck instead of floating above it.
+      dragY -= 3.5 * lift * Math.max(0, 1 - t / 0.3);
       leanX *= 1 - lift;
     }
     return {
@@ -2569,10 +2572,11 @@ export class KuroCatEngine {
         : 0;
     const swayAmp = (1.4 + this.typingEnergy * 2.2) * (1 - this.sleepAmount * 0.85);
     const gentleDrift = Math.sin(this.elapsed * (0.9 + this.typingEnergy * 1.4)) * swayAmp;
-    // Hanging, the tail leaves the body higher up so it has room to trail.
-    const hipRight = this.spinePoint(0.84 - 0.12 * this.dragLift.x, 0);
+    // Hanging, the tail leaves the body lower — right at the hip, where a cat's
+    // tail actually starts — so it can trail down past the feet.
+    const hipRight = this.spinePoint(0.84 - 0.10 * this.dragLift.x, 0);
 
-    const startX = hipRight.x + 56 - 12 * this.dragLift.x;
+    const startX = hipRight.x + 56 - 22 * this.dragLift.x;
     const startY = hipRight.y - 2 + this.sleepAmount * 14;
     let restCp1X = startX + 34;
     let restCp1Y = startY + 4 + gentleDrift * 0.25;
@@ -2652,12 +2656,15 @@ export class KuroCatEngine {
     // behind the hip, tip curling back up — same read as the reference pose.
     const tailLift = this.dragLift.x;
     if (tailLift > 0.005) {
-      const d1X = startX + 40;
-      const d1Y = startY + 10;
-      const d2X = startX + 88;
-      const d2Y = startY + 138;
-      const dEndX = startX + 62 + this.dragSway.x * 9;
-      const dEndY = startY + 92 + gentleDrift * 0.4;
+      // Out of the hip, down past the feet, tip curling gently back up — the
+      // root is tucked inside the silhouette so it grows out of the hip instead
+      // of floating beside the waist.
+      const d1X = startX + 30;
+      const d1Y = startY + 34;
+      const d2X = startX + 64;
+      const d2Y = startY + 168;
+      const dEndX = startX + 52 + this.dragSway.x * 9;
+      const dEndY = startY + 146 + gentleDrift * 0.4;
       cp1X += (d1X - cp1X) * tailLift;
       cp1Y += (d1Y - cp1Y) * tailLift;
       cp2X += (d2X - cp2X) * tailLift;
@@ -2694,7 +2701,7 @@ export class KuroCatEngine {
 
     if (this.customSkin) {
       const s = this.customSkin;
-      const tailW = (s.tailFluffy ? 20.0 : 16.0) * (1 - 0.22 * this.dragLift.x);
+      const tailW = (s.tailFluffy ? 20.0 : 16.0) * (1 - 0.25 * this.dragLift.x);
       if (s.outlineColor) {
         ctx.shadowColor = 'rgba(30, 32, 40, 0.22)';
         ctx.shadowBlur = 4;
@@ -2722,6 +2729,8 @@ export class KuroCatEngine {
       ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY);
       ctx.stroke();
 
+      // Hanging: the round line cap already gives a blunt tip, so nothing extra
+      // is drawn here — an added disc read as a bead stuck on the end.
       if (s.tailFluffy) {
         ctx.fillStyle = s.tailTipColor;
         ctx.beginPath();
@@ -3491,12 +3500,13 @@ export class KuroCatEngine {
     const s = this.customSkin;
     const sign = paw.side === 'left' ? -1 : 1;
     const top = this.spinePoint(0.56, breath);
-    const bot = this.spinePoint(0.86, breath);
+    const bot = this.spinePoint(0.92, breath);
     // 0.45 of the belly half-width, the same fraction the seated legs use.
     const x = top.x + sign * 26.5;
-    const half = 6.5;
+    const half = 6.8;
     const y0 = top.y;
     const y1 = bot.y;
+    const legInk = s.legLineColor || 'rgba(140, 130, 120, 0.45)';
 
     ctx.save();
     ctx.globalAlpha = weight;
@@ -3506,28 +3516,31 @@ export class KuroCatEngine {
     ctx.fill();
     // Two crisp side lines, not a closed outline: the leg has to melt into the
     // belly at the top instead of showing a seam across it.
-    const legInk = s.legLineColor || 'rgba(140, 130, 120, 0.45)';
     ctx.strokeStyle = legInk;
     ctx.lineWidth = 1.3;
     ctx.lineCap = 'round';
     for (const sx of [-1, 1]) {
       ctx.beginPath();
       ctx.moveTo(x + sx * half, y0 + 20);
-      ctx.quadraticCurveTo(x + sx * half, y1 - 9, x + sx * half * 0.72, y1 - 4);
+      ctx.quadraticCurveTo(x + sx * half, y1 - 12, x + sx * half * 0.80, y1 - 6);
       ctx.stroke();
     }
-    // Rounded pad at the tip: slightly wider than the leg, like a real paw.
-    ctx.fillStyle = s.pawColor;
+    // Rounded pad at the tip: clearly wider than the leg and outlined all the
+    // way round, so the hanging foot reads as a foot and not a blunt stick.
     ctx.beginPath();
-    ctx.ellipse(x, y1 - 3.6, 7.4, 4.8, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y1 - 5.0, 9.2, 6.0, 0, 0, Math.PI * 2);
+    ctx.fillStyle = s.pawColor;
     ctx.fill();
+    ctx.globalAlpha = weight * 0.7;
+    ctx.strokeStyle = legInk;
+    ctx.lineWidth = 1.15;
     ctx.stroke();
     // Two toe dots so the paw still reads as a paw from across the screen.
-    ctx.globalAlpha = weight * 0.55;
+    ctx.globalAlpha = weight * 0.5;
     ctx.fillStyle = s.pawOutlineColor || s.outlineColor || 'rgba(120, 110, 100, 0.6)';
-    for (const dx of [-2.3, 2.3]) {
+    for (const dx of [-2.9, 2.9]) {
       ctx.beginPath();
-      ctx.arc(x + dx, y1 - 2.6, 1.35, 0, Math.PI * 2);
+      ctx.arc(x + dx, y1 - 3.6, 1.5, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -3691,8 +3704,10 @@ export class KuroCatEngine {
     const cx = (top.x + bot.x) * 0.5 + purrShift;
     // Slimmer band: keep the slice centre, use 2/3 of the captured height.
     const bandH0 = bot.y - top.y + 1;
-    let yT = top.y - 0.5 + bandH0 / 6;
-    let yB = bot.y + 0.5 - bandH0 / 6;
+    // Lifted, the scarf slides down a touch, uncovering the scruff swelling.
+    const neckDrop = this.dragLift.x * 3.5;
+    let yT = top.y - 0.5 + bandH0 / 6 + neckDrop;
+    let yB = bot.y + 0.5 - bandH0 / 6 + neckDrop;
     const hwT = top.hw + 3.4;
     const hwB = bot.hw + 4.4;
     const col = s.scarfColor!;
@@ -3931,19 +3946,20 @@ export class KuroCatEngine {
     const isBlack = metal === 'black';
     const metalGrad = ctx.createLinearGradient(0, 0, 0, 24);
     if (isBlack) {
-      // Matte graphite: near-flat fill, only the faintest top light. The pale
-      // rim below is what keeps the silhouette readable on dark fur.
-      metalGrad.addColorStop(0.0, '#242428');
-      metalGrad.addColorStop(0.6, '#1b1b1f');
-      metalGrad.addColorStop(1.0, '#131316');
+      // Full matte black: a single flat ink with barely a hint of top light and
+      // no light rim at all — the silhouette reads on colour, not on an edge.
+      metalGrad.addColorStop(0.0, '#1a1a1d');
+      metalGrad.addColorStop(0.55, '#121215');
+      metalGrad.addColorStop(1.0, '#0c0c0f');
     } else {
       metalGrad.addColorStop(0.0, '#ffeeb4');
       metalGrad.addColorStop(0.35, '#eec868');
       metalGrad.addColorStop(0.72, '#c99a3c');
       metalGrad.addColorStop(1.0, '#a3761f');
     }
-    // A whisper of a pale rim on matte graphite so it still reads as an object.
-    const rim = isBlack ? 'rgba(210, 214, 224, 0.45)' : 'rgba(104, 74, 20, 0.9)';
+    // Matte black keeps a pure black edge (no pale rim); only the gold charms
+    // get a warm contour so the letterform stays crisp.
+    const rim = isBlack ? '#0e0e11' : 'rgba(104, 74, 20, 0.9)';
     // The wire takes the charm's own colour instead of contrasting with it.
     const wire = isBlack ? 'rgba(40, 40, 46, 0.95)' : 'rgba(158, 116, 42, 0.9)';
 
@@ -3983,13 +3999,17 @@ export class KuroCatEngine {
     ctx.fillText(clef, box.dx, cy + box.dy);
     ctx.restore();
     // Thicken the letterform itself: at 17px the clef is a hairline, so the same
-    // colour is stroked under the outline to roughly double the stem weight.
-    ctx.strokeStyle = isBlack ? '#1c1c20' : '#e8bf66';
-    ctx.lineWidth = 1.6;
+    // colour is stroked under it. Half again as heavy as the raw glyph — doubling
+    // turned the counters (the two dots, the curl) into blobs.
+    ctx.strokeStyle = isBlack ? '#141418' : '#e8bf66';
+    ctx.lineWidth = isBlack ? 0.8 : 1.0;
     ctx.strokeText(clef, box.dx, cy + box.dy);
-    ctx.lineWidth = isBlack ? 1.0 : 1.1;
-    ctx.strokeStyle = rim;
-    ctx.strokeText(clef, box.dx, cy + box.dy);
+    if (!isBlack) {
+      // Gold keeps a thin warm contour so the gilding does not smear into the scarf.
+      ctx.lineWidth = 0.7;
+      ctx.strokeStyle = rim;
+      ctx.strokeText(clef, box.dx, cy + box.dy);
+    }
 
     ctx.restore();
   }
@@ -4167,17 +4187,19 @@ export class KuroCatEngine {
       // right under the ear before the body swells again, which reads as a kink.
       // A fuller face pulls a little more of the jaw with it.
       hw += (3.4 + tune.cheekFull * 2.0) * Math.exp(-(((slice.t - 0.415) / 0.072) ** 2));
-      // Picked up by the scruff: the pear-shaped seated body straightens into a
-      // tube. Below the shoulders every slice is pulled toward the head's width
-      // (~60px) instead of being scaled down — the reference pose is a rectangle,
-      // not a thinner pear. The bottom cap keeps its round seat.
+      // Picked up by the scruff: the seated pear does not square off — it just
+      // slims a little from the chest down and hangs a touch longer, keeping the
+      // round seat at the bottom. The scruff itself bunches into a soft swelling
+      // under the jaw, which is what sells "held by the neck".
       const dragLift = this.dragLift.x;
       if (dragLift > 0.0005) {
-        const bs = Math.min(1, Math.max(0, (slice.t - 0.42) / 0.2));
+        const bs = Math.min(1, Math.max(0, (slice.t - 0.40) / 0.26));
         const bsS = bs * bs * (3 - 2 * bs);
-        const cap = Math.min(1, Math.max(0, (0.95 - slice.t) / 0.08));
-        const capS = cap * cap * (3 - 2 * cap);
-        hw += (60 - hw) * 0.8 * dragLift * bsS * capS;
+        hw *= 1 - 0.12 * dragLift * bsS;
+        // Scruff swelling: the skin bunched under the jaw pushes the neck out on
+        // both sides, which is the read that says "held by the neck".
+        const scruff = Math.exp(-(((slice.t - 0.345) / 0.048) ** 2));
+        hw *= 1 + 0.16 * dragLift * scruff;
       }
 
       if (slice.t <= 0.38) {
@@ -4235,28 +4257,41 @@ export class KuroCatEngine {
       ctx.restore();
     }
     if (hindLift > 0.01) {
-      // Hind legs hang straight down past the bottom edge, shorter than the front
-      // pair — same silhouette as the reference pose.
+      // Hind legs hang straight down past the bottom edge: a short, slightly
+      // sturdier pair than the front ones, each ending in a round foot.
+      const hindInk = s.legLineColor || 'rgba(140, 130, 120, 0.45)';
       ctx.save();
       for (const side of [-1, 1] as const) {
         const hx = basePt.x + side * 33;
         const topY = basePt.y - 14;
-        const legBot = basePt.y + 44;
+        const legBot = basePt.y + 46;
+        const legR = 8.2;
         ctx.globalAlpha = hindLift;
         ctx.fillStyle = s.pawColor;
         ctx.beginPath();
-        ctx.ellipse(hx, (topY + legBot) / 2, 8.5, (legBot - topY) / 2, 0, 0, Math.PI * 2);
+        ctx.ellipse(hx, (topY + legBot) / 2, legR, (legBot - topY) / 2, 0, 0, Math.PI * 2);
         ctx.fill();
-        // Rounded foot: an ellipse alone reads as a pointed spike.
-        ctx.beginPath();
-        ctx.ellipse(hx, legBot, 9.5, 6.4, 0, 0, Math.PI * 2);
-        ctx.fill();
-        if (s.pawOutlineColor || s.outlineColor) {
-          ctx.globalAlpha = hindLift * 0.45;
-          ctx.strokeStyle = s.pawOutlineColor || s.outlineColor!;
-          ctx.lineWidth = 1.1;
+        // Side lines, faded at the top where the leg grows out of the body.
+        ctx.globalAlpha = hindLift * 0.5;
+        ctx.strokeStyle = hindInk;
+        ctx.lineWidth = 1.2;
+        ctx.lineCap = 'round';
+        for (const sx of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(hx + sx * legR, topY + 16);
+          ctx.lineTo(hx + sx * legR, legBot - 8);
           ctx.stroke();
         }
+        // Rounded foot, a little wider than the leg so it never reads as a spike.
+        ctx.globalAlpha = hindLift;
+        ctx.beginPath();
+        ctx.ellipse(hx, legBot - 1.5, 9.3, 6.1, 0, 0, Math.PI * 2);
+        ctx.fillStyle = s.pawColor;
+        ctx.fill();
+        ctx.globalAlpha = hindLift * 0.6;
+        ctx.strokeStyle = hindInk;
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
       }
       ctx.restore();
     }
