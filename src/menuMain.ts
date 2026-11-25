@@ -87,7 +87,19 @@ let sliderDragging = false;
 let appVersion = '5.1.0';
 let activeTab: MenuTabId = 'appearance';
 
-const menuEl = document.getElementById('context-menu') as HTMLDivElement;
+interface DisplayInfo {
+  id: string | null;
+  name: string;
+  detail?: string;
+  primary: boolean;
+  selected: boolean;
+}
+
+// System tab mirrors of tray-only state (anti-cheat guard, elevation, monitor pick).
+let pauseGuardOn = false;
+let elevated = false;
+let displayList: DisplayInfo[] = [];
+
 const tabBodyEl = document.getElementById('menu-tab-body') as HTMLDivElement | null;
 const breedPillsEl = document.getElementById('breed-pills') as HTMLDivElement;
 const scaleSliderEl = document.getElementById('scale-slider') as HTMLInputElement;
@@ -99,7 +111,9 @@ const btnObsHideEl = document.getElementById('btn-obs-hide') as HTMLButtonElemen
 function switchTab(nextTab: MenuTabId): void {
   activeTab = nextTab;
   if (nextTab !== 'appearance' && myCatOpen) {
-    setMyCatPanel(false, true);
+    // Must go through the backend so the window shrinks back to 280px; skipping the
+    // invoke here left the 536px window with a 280px right-aligned panel.
+    setMyCatPanel(false);
   }
   document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((btn) => {
     const isActive = btn.dataset.tab === activeTab;
@@ -156,6 +170,88 @@ function wireMyCatPanel(): void {
 
 function closeMenu(): void {
   void invoke('close_context_menu');
+}
+
+// ---------- System tab: anti-cheat guard, elevation, monitor pick ----------
+
+function syncGuardUI(): void {
+  const chk = document.getElementById('chk-pause-guard');
+  if (chk) chk.textContent = pauseGuardOn ? '✓' : '';
+
+  const btn = document.getElementById('btn-restart-admin') as HTMLButtonElement | null;
+  const lbl = document.getElementById('lbl-restart-admin');
+  const hint = document.getElementById('hint-restart-admin');
+  if (lbl) lbl.textContent = elevated ? '已以管理员运行' : '以管理员身份重启';
+  if (hint) hint.textContent = elevated ? '就绪' : '游戏键鼠';
+  if (btn) {
+    btn.disabled = elevated;
+    btn.title = elevated
+      ? '当前已是管理员权限，无需重启'
+      : '以管理员权限重新启动，才能捕获管理员权限游戏的键鼠';
+  }
+}
+
+function renderDisplays(): void {
+  const row = document.getElementById('display-row');
+  const wrap = document.getElementById('display-pills');
+  if (!row || !wrap) return;
+  if (displayList.length === 0) {
+    row.classList.add('hidden');
+    return;
+  }
+  row.classList.remove('hidden');
+  wrap.innerHTML = '';
+  for (const display of displayList) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `kb-pill${display.selected ? ' active' : ''}`;
+    btn.textContent = display.name;
+    btn.title = display.detail ? `${display.name} · ${display.detail}` : display.name;
+    btn.addEventListener('click', () => {
+      void selectDisplay(display.id);
+    });
+    wrap.appendChild(btn);
+  }
+}
+
+async function refreshDisplays(): Promise<void> {
+  try {
+    const list = await invoke<DisplayInfo[]>('list_displays');
+    if (Array.isArray(list)) {
+      displayList = list;
+      renderDisplays();
+    }
+  } catch {
+    displayList = [];
+    renderDisplays();
+  }
+}
+
+async function selectDisplay(id: string | null): Promise<void> {
+  await invoke('select_display', { id }).catch(() => undefined);
+  await refreshDisplays();
+}
+
+async function refreshSystemExtras(): Promise<void> {
+  try {
+    pauseGuardOn = await invoke<boolean>('get_pause_guard');
+  } catch {
+    pauseGuardOn = false;
+  }
+  try {
+    elevated = await invoke<boolean>('is_elevated');
+  } catch {
+    elevated = false;
+  }
+  syncGuardUI();
+  await refreshDisplays();
+}
+
+function wireSystemExtras(): void {
+  void listen<boolean>('kuro-pause-guard', (ev) => {
+    pauseGuardOn = Boolean(ev.payload);
+    syncGuardUI();
+  });
 }
 
 function updateScaleSliderVisual(scaleVal: number): void {
@@ -710,7 +806,7 @@ function syncCatColorUI(): void {
     const isPreset = Boolean(cat && PRESET_CAT_IDS.has(cat.id));
     resetBtn.disabled = !isPreset;
     resetBtn.title = isPreset
-      ? '恢复这只猫的默认脸型与颜色'
+      ? '恢复这只猫的出厂样子：脸型、全部颜色、花纹、围脖'
       : '自定义猫没有出厂外观，复位不可用（可删除后重新挑选预设）';
   }
   if (picker.field) {
@@ -876,6 +972,8 @@ async function bootstrap(): Promise<void> {
   wireScarfToggle();
   wireMyCatPanel();
   wireCatSave();
+  wireSystemExtras();
+  void refreshSystemExtras();
 
   if (scaleSliderEl) {
     scaleSliderEl.addEventListener('pointerdown', () => {
@@ -907,7 +1005,10 @@ async function bootstrap(): Promise<void> {
     });
   }
 
-  menuEl.addEventListener('click', (e) => {
+  // Delegate on body: the "my cat" panel is a sibling of #context-menu, so a
+  // menu-only listener silently swallowed every action button inside it —
+  // that is why 复位 appeared to do nothing at all.
+  document.body.addEventListener('click', (e) => {
     const tabBtn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-tab]');
     if (tabBtn) {
       const t = tabBtn.dataset.tab;
@@ -959,17 +1060,34 @@ async function bootstrap(): Promise<void> {
 
     switch (target.dataset.action) {
       case 'reset-face': {
-        // Preset cats: drop the stored override (colours & pattern fall back to
-        // the factory preset) and snap the global face sliders to defaults.
+        // Preset cats: wipe the saved override so face shape, every colour, the
+        // pattern and accessories all fall back to the factory look. Then pull the
+        // fresh list explicitly instead of trusting the kuro-cats broadcast order.
         // Custom cats: button is disabled in syncCatColorUI, this is a guard.
         const cat = getActiveCat();
         if (!cat || !PRESET_CAT_IDS.has(cat.id)) break;
         void (async () => {
           await invoke('delete_cat', { id: cat.id }).catch(() => undefined);
+          try {
+            const fresh = await invoke<CatSkinConfig[]>('get_cats');
+            if (Array.isArray(fresh) && fresh.length > 0) catList = fresh;
+          } catch {
+            /* fall back to whatever the kuro-cats event delivers */
+          }
           await applySettingsPatch({ ...DEFAULT_FACE_TUNING });
+          syncCatColorUI();
         })();
         break;
       }
+      case 'toggle-pause-guard':
+        void (async () => {
+          pauseGuardOn = await invoke<boolean>('set_pause_guard', { enabled: !pauseGuardOn });
+          syncGuardUI();
+        })();
+        break;
+      case 'restart-admin':
+        void invoke('restart_as_admin').catch(() => undefined);
+        break;
       case 'toggle-privacy':
         void applySettingsPatch({ privacyPasswordGuard: !(settings.privacyPasswordGuard !== false) });
         break;
@@ -1056,6 +1174,7 @@ async function bootstrap(): Promise<void> {
       syncCatColorUI();
       renderVersionLabel();
       if (tabBodyEl) tabBodyEl.scrollTop = 0;
+      void refreshSystemExtras();
     } catch {}
   });
 }

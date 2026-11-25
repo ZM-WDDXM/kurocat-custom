@@ -314,6 +314,67 @@ fn delete_cat(app: AppHandle, id: String) -> Result<bool, String> {
     Ok(ok)
 }
 
+/// Anti-cheat guard: same state machine the tray menu drives, exposed to the settings panel.
+#[tauri::command]
+fn set_pause_guard(app: AppHandle, enabled: bool) -> bool {
+    tray::apply_pause_guard(&app, enabled);
+    enabled
+}
+
+#[tauri::command]
+fn get_pause_guard(app: AppHandle) -> bool {
+    app.state::<AppState>().paused_guard.load(Ordering::SeqCst)
+}
+
+#[tauri::command]
+fn is_elevated() -> bool {
+    #[cfg(windows)]
+    {
+        return win_is_elevated();
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+#[tauri::command]
+fn restart_as_admin(app: AppHandle) {
+    #[cfg(windows)]
+    {
+        if !win_is_elevated() {
+            win_restart_as_admin(app);
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+    }
+}
+
+#[tauri::command]
+fn list_displays(app: AppHandle) -> Vec<serde_json::Value> {
+    #[cfg(windows)]
+    {
+        return windows_display::list_for_ui(&app);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        Vec::new()
+    }
+}
+
+#[tauri::command]
+fn select_display(app: AppHandle, id: Option<String>) {
+    #[cfg(windows)]
+    windows_display::select_by_id(&app, id.as_deref());
+    #[cfg(not(windows))]
+    {
+        let _ = (&app, id);
+    }
+}
+
 #[tauri::command]
 fn get_mcp_config(state: State<'_, AppState>) -> String {
     let port = state.settings.lock().unwrap().mcp_port;
@@ -2499,6 +2560,12 @@ pub fn run() {
             get_cats,
             save_cat,
             delete_cat,
+            set_pause_guard,
+            get_pause_guard,
+            is_elevated,
+            restart_as_admin,
+            list_displays,
+            select_display,
             get_game_active,
             get_mcp_config,
             get_obs_url,

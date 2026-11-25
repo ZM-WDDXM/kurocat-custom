@@ -364,6 +364,56 @@ pub fn handle_menu(app: &AppHandle, item_id: &str) {
     let _ = app.emit("kuro-settings", updated);
 }
 
+/// Displays as the settings panel wants them: short labels, active one flagged,
+/// plus a "free placement" pseudo entry.
+pub fn list_for_ui(app: &AppHandle) -> Vec<serde_json::Value> {
+    let Some(window) = app.get_webview_window("main") else {
+        return Vec::new();
+    };
+    let displays = connected_displays(&window);
+    let selected = app
+        .state::<AppState>()
+        .settings
+        .lock()
+        .unwrap()
+        .windows_display_id
+        .clone();
+    let mut out: Vec<serde_json::Value> = displays
+        .iter()
+        .enumerate()
+        .map(|(index, display)| {
+            let name = if display.primary {
+                "主屏".to_string()
+            } else {
+                format!("副屏 {}", index + 1)
+            };
+            serde_json::json!({
+                "id": display.id,
+                "name": name,
+                "detail": format!("{}×{}", display.work_size.width, display.work_size.height),
+                "primary": display.primary,
+                "selected": selected.as_deref() == Some(display.id.as_str()),
+            })
+        })
+        .collect();
+    out.push(serde_json::json!({
+        "id": serde_json::Value::Null,
+        "name": "自由摆放",
+        "detail": "记住当前位置",
+        "primary": false,
+        "selected": selected.is_none(),
+    }));
+    out
+}
+
+/// Panel-side display switch: reuses the exact code path the tray submenu used to.
+pub fn select_by_id(app: &AppHandle, id: Option<&str>) {
+    match id {
+        Some(id) => handle_menu(app, &format!("{DISPLAY_ITEM_PREFIX}{id}")),
+        None => handle_menu(app, FREE_PLACEMENT_ITEM),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

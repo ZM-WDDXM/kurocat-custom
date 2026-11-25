@@ -92,9 +92,10 @@ class CatAudio {
   private applyIntensity(target: number): void {
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
+    // Volume stays at the quieter level; the envelope is back to the previous
+    // responsive feel (fast swell in, gentle release) instead of the 5s ramp.
     const targetGain = target * 0.045;
-    // ~5s smooth swell in/out: 3τ ≈ 4.8s to settle.
-    const timeConst = 1.6;
+    const timeConst = target > 0.01 ? 0.14 : 0.22;
     this.masterGain.gain.setTargetAtTime(targetGain, now, timeConst);
   }
 

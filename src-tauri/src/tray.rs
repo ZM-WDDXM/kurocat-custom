@@ -9,7 +9,7 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Listener, Manager};
 
-fn default_tray_tooltip() -> &'static str {
+pub fn default_tray_tooltip() -> &'static str {
     #[cfg(windows)]
     {
         if crate::win_is_elevated() {
@@ -17,6 +17,26 @@ fn default_tray_tooltip() -> &'static str {
         }
     }
     "KuroCat"
+}
+
+/// Single source of truth for the anti-cheat "pause listening" guard, shared by the
+/// tray menu and the settings panel. Emits `kuro-pause-guard` so both UIs stay in sync.
+pub fn apply_pause_guard(app: &AppHandle, enabled: bool) {
+    let state = app.state::<AppState>();
+    state
+        .paused_guard
+        .store(enabled, std::sync::atomic::Ordering::SeqCst);
+    crate::input_hook::set_hooks_paused(enabled);
+    if let Some(tray) = app.tray_by_id("kuro-tray") {
+        let tip = if enabled {
+            "KuroCat（已暂停监听 · 反作弊护航中）"
+        } else {
+            default_tray_tooltip()
+        };
+        let _ = tray.set_tooltip(Some(tip));
+    }
+    set_pet_visible(app, !enabled);
+    let _ = app.emit("kuro-pause-guard", enabled);
 }
 
 pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
@@ -253,6 +273,9 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
 
+    // Windows tray keeps only the toggles that have no home in the settings window.
+    // Cat look / keyboard layout / tail mode / scale / shortcut / display pick /
+    // reset position / autostart all live in the floating menu now.
     #[cfg(windows)]
     let menu = Menu::with_items(
         app,
@@ -260,26 +283,30 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
             &toggle_show,
             &pause_guard,
             &restart_as_admin,
-            &sep1,
             &click_through,
             &privacy_guard,
             &key_bubbles,
             &sound_toggle,
             &always_on_top,
-            &breed_menu,
-            &kb_menu,
-            &tail_menu,
-            &scale_menu,
-            &desktop_shortcut,
-            &display_menu,
-            &reset_pos,
-            &autostart,
             &obs_menu,
             &mcp_toggle,
             &sep2,
             &quit,
         ],
     )?;
+    // Still created (it owns the display-topology watcher behind the settings picker),
+    // it is just no longer attached to the tray.
+    #[cfg(windows)]
+    let _ = (
+        &display_menu,
+        &sep1,
+        &breed_menu,
+        &kb_menu,
+        &tail_menu,
+        &scale_menu,
+        &desktop_shortcut,
+        &reset_pos,
+    );
 
     #[cfg(target_os = "macos")]
     let menu = Menu::with_items(
@@ -335,6 +362,16 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
 
     let icon = Image::from_bytes(include_bytes!("../icons/tray-icon.png"))?;
     let pause_guard_for_click = pause_guard.clone();
+
+    // The settings panel toggles the same guard; keep this checkbox honest.
+    {
+        let pg = pause_guard.clone();
+        app.listen("kuro-pause-guard", move |ev| {
+            if let Ok(on) = serde_json::from_str::<bool>(ev.payload()) {
+                let _ = pg.set_checked(on);
+            }
+        });
+    }
 
     // Keep tray checkmarks synchronized when settings change from right-click menu, toast, or MCP.
     {
@@ -427,20 +464,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                     let next = !state
                         .paused_guard
                         .load(std::sync::atomic::Ordering::SeqCst);
-                    state
-                        .paused_guard
-                        .store(next, std::sync::atomic::Ordering::SeqCst);
-                    crate::input_hook::set_hooks_paused(next);
-                    let _ = pause_guard.set_checked(next);
-                    if let Some(tray) = app.tray_by_id("kuro-tray") {
-                        let tip = if next {
-                            "KuroCat（已暂停监听 · 反作弊护航中）"
-                        } else {
-                            default_tray_tooltip()
-                        };
-                        let _ = tray.set_tooltip(Some(tip));
-                    }
-                    set_pet_visible(app, !next);
+                    apply_pause_guard(app, next);
                 }
                 #[cfg(windows)]
                 "restart_as_admin" => {

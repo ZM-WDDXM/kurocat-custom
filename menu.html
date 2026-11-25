@@ -10,13 +10,15 @@
     <div class="my-cat-panel" id="my-cat-panel" hidden>
       <div class="my-cat-head">
         <span class="menu-scale-label">我的猫 · 详细设置</span>
-        <button class="menu-close-btn" id="btn-my-cat-close" type="button" title="收起（返回菜单）">‹</button>
+        <span class="my-cat-head-actions">
+          <button class="scale-value-btn" data-action="reset-face" type="button" title="恢复这只猫的默认脸型与全部颜色">复位</button>
+          <button class="menu-close-btn" id="btn-my-cat-close" type="button" title="收起（返回菜单）">‹</button>
+        </span>
       </div>
       <div class="my-cat-scroll">
         <div class="menu-scale-row" id="face-tuning-row">
           <div class="scale-header">
             <span class="menu-scale-label">脸型</span>
-            <button class="scale-value-btn" data-action="reset-face" type="button" title="恢复默认脸型">复位</button>
           </div>
           <div class="tune-grid">
             <label class="tune-item"><span>脸宽<b id="tune-face-width-v">100%</b></span><input type="range" class="scale-slider" id="tune-face-width" min="90" max="110" step="1" value="100" /></label>
@@ -51,7 +53,7 @@
             <label class="color-item"><button type="button" class="color-swatch" id="col-scarf" data-field="scarfColor" title="围脖"></button><span>围脖</span></label>
             <label class="color-item"><button type="button" class="color-swatch" id="col-accent" data-field="accentColor" title="鼠标左键"></button><span>鼠标左键</span></label>
             <label class="color-item"><button type="button" class="color-swatch" id="col-rmb" data-field="rmbColor" title="鼠标右键"></button><span>鼠标右键</span></label>
-            <label class="color-item"><button type="button" class="color-swatch" id="col-bubble" data-field="bubbleColor" title="气泡"></button><span>气泡</span></label>
+            <label class="color-item"><button type="button" class="color-swatch" id="col-bubble" data-field="bubbleColor" title="按键气泡"></button><span>键盘</span></label>
           </div>
         </div>
 
@@ -211,6 +213,17 @@
 
         <!-- Tab 2: System & integrations -->
         <div class="tab-panel hidden" data-tab-panel="system">
+          <button class="menu-item" data-action="toggle-pause-guard" id="btn-pause-guard" title="彻底卸载键盘鼠标钩子并隐藏小猫；进反作弊游戏前打开，出来后点一次恢复">
+            <span>暂停监听并隐藏（反作弊护航）</span>
+            <span class="menu-check" id="chk-pause-guard"></span>
+          </button>
+          <button class="menu-item" data-action="restart-admin" id="btn-restart-admin" title="以管理员权限重新启动，才能捕获管理员权限游戏的键鼠">
+            <span id="lbl-restart-admin">以管理员身份重启</span>
+            <span class="menu-hint" id="hint-restart-admin">游戏键鼠</span>
+          </button>
+
+          <div class="menu-sep"></div>
+
           <button class="menu-item" data-action="toggle-lock" id="btn-toggle-lock" title="开启后重启保持锁定，按住 Alt 或在托盘可随时解锁">
             <span id="lbl-toggle-lock">锁定鼠标穿透（Alt 解锁）</span>
             <span class="menu-check" id="chk-lock"></span>
@@ -251,6 +264,11 @@
           </button>
 
           <div class="menu-sep"></div>
+
+          <div class="menu-scale-row hidden" id="display-row">
+            <span class="menu-scale-label">显示器</span>
+            <div class="kb-pills" id="display-pills"></div>
+          </div>
 
           <button class="menu-item" data-action="desktop-shortcut" id="btn-desktop-shortcut">
             <span>创建桌面图标</span>

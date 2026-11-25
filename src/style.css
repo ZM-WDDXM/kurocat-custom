@@ -273,17 +273,22 @@ body.menu-window-body {
 
 body.my-cat-open .floating-side-menu {
   width: 280px;
-  height: calc(100% - 16px);
-  margin: 8px 8px 8px auto;
+  /* Keep the main panel exactly as tall as before: the side panel is what
+     grows the window, not this one. (Was calc(100% - 16px), which made the
+     whole menu jump 16px shorter when the panel opened.) */
+  height: 100%;
+  margin: 0 0 0 auto;
   flex: none;
 }
 
 .my-cat-panel {
   position: absolute;
   left: 8px;
-  top: 8px;
-  bottom: 8px;
+  /* Content-sized: only as tall as its own cards, capped by the window.
+     Top-aligned with the main panel so the two headers sit on one line. */
+  top: 0;
   width: 240px;
+  max-height: 100%;
   display: flex;
   flex-direction: column;
   border-radius: 13px;
@@ -305,6 +310,12 @@ body.my-cat-open .floating-side-menu {
   padding: 2px 4px 6px;
   border-bottom: 1px solid var(--line);
   margin-bottom: 6px;
+}
+
+.my-cat-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .my-cat-scroll {
