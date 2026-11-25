@@ -98,6 +98,9 @@ const btnObsHideEl = document.getElementById('btn-obs-hide') as HTMLButtonElemen
 
 function switchTab(nextTab: MenuTabId): void {
   activeTab = nextTab;
+  if (nextTab !== 'appearance' && myCatOpen) {
+    setMyCatPanel(false, true);
+  }
   document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((btn) => {
     const isActive = btn.dataset.tab === activeTab;
     btn.classList.toggle('active', isActive);
@@ -114,6 +117,41 @@ function switchTab(nextTab: MenuTabId): void {
 function renderVersionLabel(): void {
   const el = document.getElementById('footer-version');
   if (el) el.textContent = `v${appVersion}`;
+}
+
+// ---------- "My cat" expandable side panel ----------
+
+let myCatOpen = false;
+
+function applyMyCatUi(open: boolean): void {
+  myCatOpen = open;
+  document.body.classList.toggle('my-cat-open', open);
+  const panel = document.getElementById('my-cat-panel');
+  if (panel) panel.hidden = !open;
+  const hint = document.getElementById('my-cat-hint');
+  if (hint) hint.textContent = open ? '‹ 收起' : '展开 ›';
+  const btn = document.getElementById('btn-my-cat');
+  if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (!open) {
+    closePicker(false);
+  }
+}
+
+function setMyCatPanel(open: boolean, remote = false): void {
+  applyMyCatUi(open);
+  if (!remote) {
+    void invoke('set_menu_expanded', { expanded: open }).catch(() => {});
+  }
+}
+
+function wireMyCatPanel(): void {
+  document.getElementById('btn-my-cat')?.addEventListener('click', () => setMyCatPanel(!myCatOpen));
+  document.getElementById('btn-my-cat-close')?.addEventListener('click', () => setMyCatPanel(false));
+  void listen<boolean>('kuro-menu-expanded', (ev) => {
+    if (ev.payload !== myCatOpen) {
+      applyMyCatUi(ev.payload);
+    }
+  });
 }
 
 function closeMenu(): void {
@@ -214,27 +252,12 @@ function renderBreedPills(): void {
   for (const cat of catList) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'cat-slot';
+    btn.className = 'breed-pill';
     btn.dataset.breed = cat.id;
-    btn.title = cat.name;
+    btn.textContent = cat.name;
     const accent = cat.accentColor || (cat.id === 'ragdoll' ? '#7ac7ff' : '#f2a25c');
     btn.style.setProperty('--pill-accent', accent);
     btn.classList.toggle('active', cat.id === settings.catBreed);
-    // Tiny SVG cat face coloured by each cat's own palette — no engine needed.
-    const fur = /^#[0-9a-fA-F]{6}$/.test(cat.furColor || '') ? cat.furColor! : '#fffdfb';
-    const inner = /^#[0-9a-fA-F]{6}$/.test(cat.earInnerColor || '') ? cat.earInnerColor! : '#f9c8ce';
-    const outline = /^#[0-9a-fA-F]{6}$/.test(cat.outlineColor || '') ? cat.outlineColor! : '#8a8178';
-    const scarf = cat.scarfColor && /^#[0-9a-fA-F]{6}$/.test(cat.scarfColor) ? cat.scarfColor : null;
-    btn.innerHTML = `
-      <svg class="cat-avatar" viewBox="0 0 32 32" aria-hidden="true">
-        <path d="M8 12 L11 2.5 L17.5 9 Z" fill="${fur}" stroke="${outline}" stroke-width="1.1" stroke-linejoin="round"/>
-        <path d="M24 12 L21 2.5 L14.5 9 Z" fill="${fur}" stroke="${outline}" stroke-width="1.1" stroke-linejoin="round"/>
-        <path d="M9.8 10.6 L11.3 5.6 L14.6 8.9 Z" fill="${inner}"/>
-        <path d="M22.2 10.6 L20.7 5.6 L17.4 8.9 Z" fill="${inner}"/>
-        <circle cx="16" cy="18.5" r="10" fill="${fur}" stroke="${outline}" stroke-width="1.1"/>
-        ${scarf ? `<path d="M7.6 25.4 Q16 30.2 24.4 25.4 L24.4 28.6 Q16 33.4 7.6 28.6 Z" fill="${scarf}"/>` : ''}
-      </svg>
-      <span class="cat-name">${cat.name}</span>`;
     breedPillsEl.appendChild(btn);
   }
 }
@@ -329,7 +352,9 @@ type CatColorField =
   | 'accentColor'
   | 'rmbColor'
   | 'bellyBibColor'
-  | 'scarfColor';
+  | 'scarfColor'
+  | 'tailColor'
+  | 'bubbleColor';
 
 const COLOR_SPECS: Array<{ inputId: string; field: CatColorField }> = [
   { inputId: 'col-fur', field: 'furColor' },
@@ -337,10 +362,12 @@ const COLOR_SPECS: Array<{ inputId: string; field: CatColorField }> = [
   { inputId: 'col-ear-inner', field: 'earInnerColor' },
   { inputId: 'col-ear-tip', field: 'earTipColor' },
   { inputId: 'col-eye', field: 'eyeColorTop' },
-  { inputId: 'col-accent', field: 'accentColor' },
-  { inputId: 'col-rmb', field: 'rmbColor' },
+  { inputId: 'col-tail', field: 'tailColor' },
   { inputId: 'col-belly', field: 'bellyBibColor' },
   { inputId: 'col-scarf', field: 'scarfColor' },
+  { inputId: 'col-accent', field: 'accentColor' },
+  { inputId: 'col-rmb', field: 'rmbColor' },
+  { inputId: 'col-bubble', field: 'bubbleColor' },
 ];
 
 // Preset cats can be fully reset (colours + tuning snap back to factory look);
@@ -672,6 +699,12 @@ function syncCatColorUI(): void {
   if (scarfVal) scarfVal.textContent = scarfOn ? '戴' : '不戴';
   const scarfSwatch = document.getElementById('col-scarf') as HTMLButtonElement | null;
   if (scarfSwatch) scarfSwatch.disabled = !scarfOn;
+  const delBtn = document.getElementById('btn-delete-cat') as HTMLButtonElement | null;
+  if (delBtn) {
+    const isCustom = Boolean(cat && !PRESET_CAT_IDS.has(cat.id));
+    delBtn.disabled = !isCustom;
+    delBtn.title = isCustom ? '删除这只自定义猫' : '内置预设猫不可删除，可切换或复位';
+  }
   const resetBtn = document.querySelector<HTMLButtonElement>('[data-action="reset-face"]');
   if (resetBtn) {
     const isPreset = Boolean(cat && PRESET_CAT_IDS.has(cat.id));
@@ -841,6 +874,7 @@ async function bootstrap(): Promise<void> {
   wireFaceTuning();
   wireCatColors();
   wireScarfToggle();
+  wireMyCatPanel();
   wireCatSave();
 
   if (scaleSliderEl) {

@@ -3349,20 +3349,23 @@ export class KuroCatEngine {
       ctx.shadowBlur = 5;
       ctx.shadowOffsetY = 2;
 
-      ctx.fillStyle = '#c8cac6';
+      const bubbleTop = this.customSkin.bubbleColor || '#ffffff';
+
+      ctx.fillStyle = this.shadeHex(bubbleTop, -0.18);
       this.roundRect(ctx, bx, by + 2.2, boxW, boxH, 5.5);
       ctx.fill();
 
       ctx.shadowBlur = 0;
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = bubbleTop;
       ctx.strokeStyle = 'rgba(38, 40, 46, 0.42)';
       ctx.lineWidth = 1.05;
       this.roundRect(ctx, bx, by, boxW, boxH - 1.3, 5.5);
       ctx.fill();
       ctx.stroke();
 
+      const bubbleDark = this.isHexDark(bubbleTop);
       if (b.isSpace) {
-        ctx.strokeStyle = '#222429';
+        ctx.strokeStyle = bubbleDark ? '#f2f2f0' : '#222429';
         ctx.lineWidth = 1.55;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
@@ -3373,7 +3376,7 @@ export class KuroCatEngine {
         ctx.lineTo(9, -1);
         ctx.stroke();
       } else {
-        ctx.fillStyle = '#1e2025';
+        ctx.fillStyle = bubbleDark ? '#f4f4f2' : '#1e2025';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(b.label, 0, -0.5);
@@ -3434,6 +3437,16 @@ export class KuroCatEngine {
   }
 
   /** Mix a hex colour toward white (amt>0) or black (amt<0). */
+  private isHexDark(hex: string): boolean {
+    const m = /^#([0-9a-f]{6})$/i.exec(hex.trim());
+    if (!m) return false;
+    const n = parseInt(m[1], 16);
+    const r = (n >> 16) & 255;
+    const g = (n >> 8) & 255;
+    const b = n & 255;
+    return 0.299 * r + 0.587 * g + 0.114 * b < 140;
+  }
+
   private shadeHex(hex: string, amt: number): string {
     const m = /^#([0-9a-f]{6})$/i.exec(hex);
     if (!m) return hex;

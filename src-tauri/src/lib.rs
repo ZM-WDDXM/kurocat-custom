@@ -261,6 +261,8 @@ pub struct AppState {
     pub mcp_enabled: Arc<AtomicBool>,
     pub update_banner_open: Arc<AtomicBool>,
     pub paused_guard: Arc<AtomicBool>,
+    /// "My cat" side panel expanded: menu window grows from 280 to 520 logical px.
+    pub menu_expanded: AtomicBool,
 }
 
 #[derive(Clone, Serialize)]
@@ -438,6 +440,9 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, mut patch: AppSet
 }
 
 const SIDE_MENU_LOGICAL_W: f64 = 280.0;
+/// Extra logical width contributed by the "My cat" side panel (collapsed by default).
+/// 8px edge + 240px panel + 8px gap + 280px main panel.
+const SIDE_MENU_PANEL_LOGICAL_W: f64 = 256.0;
 
 /// Computes a non-overlapping physical position `(mx, my)` for the floating menu popover
 /// beside the cat window: prefers LEFT (since the cat defaults to bottom-right), then RIGHT,
@@ -526,14 +531,20 @@ fn current_pet_rect_and_monitor(app: &AppHandle) -> Option<((i32, i32, i32, i32)
 
 fn side_menu_geometry(app: &AppHandle) -> Option<(i32, i32, f64, f64)> {
     let (pet_rect, work_area, sf) = current_pet_rect_and_monitor(app)?;
+    let expanded = app
+        .try_state::<AppState>()
+        .map(|s| s.menu_expanded.load(Ordering::Relaxed))
+        .unwrap_or(false);
+    let lw_logical =
+        SIDE_MENU_LOGICAL_W + if expanded { SIDE_MENU_PANEL_LOGICAL_W } else { 0.0 };
     let mon_logical_h = work_area.3 as f64 / sf.max(0.5);
     let menu_logical_h = (mon_logical_h - 24.0).clamp(360.0, 648.0);
-    let mw = (SIDE_MENU_LOGICAL_W * sf).round() as i32;
+    let mw = (lw_logical * sf).round() as i32;
     let mh = (menu_logical_h * sf).round() as i32;
     let gap = (10.0 * sf).round() as i32;
     let pad = (10.0 * sf).round() as i32;
     let (mx, my) = compute_side_menu_pos(pet_rect, work_area, (mw, mh), gap, pad);
-    Some((mx, my, SIDE_MENU_LOGICAL_W, menu_logical_h))
+    Some((mx, my, lw_logical, menu_logical_h))
 }
 
 fn reposition_context_menu_if_open(app: &AppHandle) {
@@ -673,6 +684,22 @@ async fn open_context_menu(app: AppHandle) -> Result<(), String> {
     let _ = menu_win.set_focus();
     let _ = app.emit("kuro-menu-opened", ());
     Ok(())
+}
+
+/// Expand / collapse the "My cat" side panel: menu window becomes 520 (or back to 280)
+/// logical px wide, repositioned so the panel keeps valid placement next to the cat.
+#[tauri::command]
+fn set_menu_expanded(app: AppHandle, expanded: bool) {
+    let state = app.state::<AppState>();
+    state.menu_expanded.store(expanded, Ordering::Relaxed);
+    drop(state);
+    if let Some((mx, my, lw, lh)) = side_menu_geometry(&app) {
+        if let Some(menu_win) = app.get_webview_window("menu") {
+            let _ = menu_win.set_size(Size::Logical(LogicalSize::new(lw, lh)));
+            let _ = menu_win.set_position(PhysicalPosition::new(mx, my));
+        }
+    }
+    let _ = app.emit("kuro-menu-expanded", expanded);
 }
 
 #[tauri::command]
@@ -2290,6 +2317,7 @@ pub fn run() {
             mcp_enabled,
             update_banner_open,
             paused_guard,
+            menu_expanded: AtomicBool::new(false),
         })
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -2478,6 +2506,7 @@ pub fn run() {
             update_settings,
             open_context_menu,
             close_context_menu,
+            set_menu_expanded,
             open_tail_picker_from_menu,
             preview_scale,
             set_menu_open,

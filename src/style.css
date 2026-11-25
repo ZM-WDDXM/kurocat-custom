@@ -258,54 +258,70 @@ html.win7-ulw-mode .tail-picker-bar {
   background: var(--pill-accent, var(--accent));
 }
 
-/* Cat rail: face-avatar chips, one row that wraps when the cattery grows. */
+/* Cat rail: plain text pills that wrap when the cattery grows. */
 .cat-rail {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
-  gap: 5px 3px;
+  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+  gap: 5px 4px;
 }
 
-.cat-slot {
-  border: none;
-  background: transparent;
-  padding: 3px 0 2px;
-  cursor: pointer;
+/* ---------- "My cat" side panel (left of the main panel; window grows to 536px) ---------- */
+
+body.menu-window-body {
+  position: relative;
+}
+
+body.my-cat-open .floating-side-menu {
+  width: 280px;
+  height: calc(100% - 16px);
+  margin: 8px 8px 8px auto;
+  flex: none;
+}
+
+.my-cat-panel {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  bottom: 8px;
+  width: 240px;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  border-radius: 8px;
-  transition: background 0.12s ease;
-}
-
-.cat-slot:hover {
-  background: rgba(90, 70, 50, 0.08);
-}
-
-.cat-slot .cat-avatar {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  display: block;
-}
-
-.cat-slot.active .cat-avatar {
-  outline: 2px solid var(--pill-accent, var(--accent));
-  outline-offset: 1.5px;
-}
-
-.cat-slot .cat-name {
-  font-size: 9.5px;
-  color: var(--text-mute);
-  max-width: 100%;
+  border-radius: 13px;
+  background: var(--bg-panel);
+  border: 1px solid var(--line-strong);
+  padding: 7px;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  z-index: 10;
 }
 
-.cat-slot.active .cat-name {
+.my-cat-panel[hidden] {
+  display: none;
+}
+
+.my-cat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 6px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 6px;
+}
+
+.my-cat-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.my-cat-toggle .menu-hint {
   color: var(--accent-deep);
-  font-weight: 600;
+}
+
+.color-grid-col {
+  width: 100%;
+  margin-right: 0;
 }
 
 /* Accessory card: one fixed row per accessory (toggle or mode pills). */
@@ -424,8 +440,8 @@ html.win7-ulw-mode .tail-picker-bar {
    never spill out and cover the pet cat. */
 .color-pop {
   position: absolute;
-  left: 5px; /* anchored hard-left: farthest from the pet sitting right of the window */
-  bottom: -6px; /* opens upward from the swatch grid so it never clips at the window bottom */
+  left: 2px; /* anchored inside the my-cat panel */
+  bottom: 10px; /* opens upward from the swatch grid so it never clips at the window bottom */
   z-index: 40;
   width: 236px;
   padding: 8px;

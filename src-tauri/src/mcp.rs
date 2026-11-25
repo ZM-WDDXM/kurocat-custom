@@ -83,6 +83,7 @@ fn tool_definitions() -> Value {
                     "accentColor": { "type": "string", "description": "Pressed key & clicked mouse highlight hex color" },
                     "accentSideColor": { "type": "string" },
                     "scarfColor": { "type": "string", "description": "Knit collar hex color; null hides the scarf. E.g. '#5b4fa8' purple." },
+                    "bubbleColor": { "type": "string", "description": "Key-press bubble top-face hex color. E.g. '#ffffff' white." },
                             "spots": {
                                 "type": "array",
                                 "description": "Custom unique pet markings/spots on head, body, leftArm, or rightArm",

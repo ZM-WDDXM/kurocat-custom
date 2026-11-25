@@ -92,8 +92,9 @@ class CatAudio {
   private applyIntensity(target: number): void {
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
-    const targetGain = target * 0.063;
-    const timeConst = target > 0.01 ? 0.14 : 0.22;
+    const targetGain = target * 0.045;
+    // ~5s smooth swell in/out: 3τ ≈ 4.8s to settle.
+    const timeConst = 1.6;
     this.masterGain.gain.setTargetAtTime(targetGain, now, timeConst);
   }
 
