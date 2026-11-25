@@ -92,7 +92,7 @@ class CatAudio {
   private applyIntensity(target: number): void {
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
-    const targetGain = target * 0.10;
+    const targetGain = target * 0.063;
     const timeConst = target > 0.01 ? 0.14 : 0.22;
     this.masterGain.gain.setTargetAtTime(targetGain, now, timeConst);
   }

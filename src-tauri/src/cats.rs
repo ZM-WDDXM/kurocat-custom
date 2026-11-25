@@ -152,11 +152,9 @@ pub struct CatSkinConfig {
     #[serde(default)]
     pub rmb_color: Option<String>,
 
-    // Knit collar / scarf: None = no scarf; style "ring" | "flap"
+    // Knit collar / scarf: None = no scarf
     #[serde(default)]
     pub scarf_color: Option<String>,
-    #[serde(default)]
-    pub scarf_style: Option<String>,
 
     // Saved face/ear tuning for this cat (None = renderer defaults)
     #[serde(default)]
@@ -198,9 +196,7 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
     vec![
         CatSkinConfig {
             face_tuning: None,
-            scarf_color: None,
-            scarf_style: None,
-            rmb_color: None,
+            scarf_color: None,            rmb_color: None,
             id: "black".to_string(),
             name: "小黑猫".to_string(),
             emoji: Some("🐈‍⬛".to_string()),
@@ -244,9 +240,7 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
         },
         CatSkinConfig {
             face_tuning: None,
-            scarf_color: None,
-            scarf_style: None,
-            rmb_color: None,
+            scarf_color: None,            rmb_color: None,
             id: "ragdoll".to_string(),
             name: "布偶猫".to_string(),
             emoji: Some("🐱".to_string()),
@@ -290,9 +284,7 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
         },
         CatSkinConfig {
             face_tuning: None,
-            scarf_color: None,
-            scarf_style: None,
-            rmb_color: None,
+            scarf_color: None,            rmb_color: None,
             id: "orange-tabby".to_string(),
             name: "大橘猫".to_string(),
             emoji: Some("🍊".to_string()),
@@ -336,9 +328,7 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
         },
         CatSkinConfig {
             face_tuning: None,
-            scarf_color: None,
-            scarf_style: None,
-            rmb_color: None,
+            scarf_color: None,            rmb_color: None,
             id: "calico".to_string(),
             name: "三花猫".to_string(),
             emoji: Some("🌸".to_string()),
@@ -382,9 +372,7 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
         },
         CatSkinConfig {
             face_tuning: None,
-            scarf_color: None,
-            scarf_style: None,
-            rmb_color: None,
+            scarf_color: None,            rmb_color: None,
             id: "tuxedo".to_string(),
             name: "奶牛猫".to_string(),
             emoji: Some("🐄".to_string()),
@@ -428,9 +416,7 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
         },
         CatSkinConfig {
             face_tuning: None,
-            scarf_color: None,
-            scarf_style: None,
-            rmb_color: None,
+            scarf_color: None,            rmb_color: None,
             id: "siamese".to_string(),
             name: "暹罗猫".to_string(),
             emoji: Some("🤎".to_string()),
@@ -516,7 +502,6 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
             accent_side_color: Some("#7a63b8".to_string()),
             spots: vec![],
             scarf_color: Some("#5b4fa8".to_string()),
-            scarf_style: Some("ring".to_string()),
         },
     ]
 }

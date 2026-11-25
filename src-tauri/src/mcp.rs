@@ -83,7 +83,6 @@ fn tool_definitions() -> Value {
                     "accentColor": { "type": "string", "description": "Pressed key & clicked mouse highlight hex color" },
                     "accentSideColor": { "type": "string" },
                     "scarfColor": { "type": "string", "description": "Knit collar hex color; null hides the scarf. E.g. '#5b4fa8' purple." },
-                    "scarfStyle": { "type": "string", "enum": ["ring", "flap"], "description": "Collar shape: 'ring' = scalloped band around the neck, 'flap' = band plus a hanging panel on the chest." },
                             "spots": {
                                 "type": "array",
                                 "description": "Custom unique pet markings/spots on head, body, leftArm, or rightArm",

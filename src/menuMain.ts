@@ -535,7 +535,7 @@ function wireScarfStyle(): void {
         void saveActiveCat({ scarfColor: null });
         void emit('kuro-cat-preview', { id: cat.id, patch: { scarfColor: null } });
       } else {
-        const patch = { scarfStyle: mode as 'ring' | 'flap', scarfColor: cat.scarfColor || DEFAULT_SCARF };
+        const patch = { scarfColor: cat.scarfColor || DEFAULT_SCARF };
         void saveActiveCat(patch);
         void emit('kuro-cat-preview', { id: cat.id, patch });
       }
@@ -552,7 +552,7 @@ function syncCatColorUI(): void {
     const v = cat ? (cat[spec.field] as string | undefined) || '' : '';
     swatch.style.background = /^#[0-9a-fA-F]{6}$/.test(v) ? v : '#c8c8c8';
   }
-  const style = cat && cat.scarfColor ? cat.scarfStyle || 'ring' : 'off';
+  const style = cat && cat.scarfColor ? 'ring' : 'off';
   for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-scarf]')) {
     btn.classList.toggle('active', btn.dataset.scarf === style);
   }
