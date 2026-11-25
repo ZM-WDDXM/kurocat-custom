@@ -76,30 +76,6 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
         initial.click_through_locked,
         None::<&str>,
     )?;
-    let key_bubbles = CheckMenuItem::with_id(
-        app,
-        "key_bubbles",
-        "显示悬浮按键气泡",
-        true,
-        initial.show_key_bubbles,
-        None::<&str>,
-    )?;
-    let privacy_guard = CheckMenuItem::with_id(
-        app,
-        "privacy_guard",
-        "输入密码自动闭眼防偷窥",
-        true,
-        initial.privacy_password_guard,
-        None::<&str>,
-    )?;
-    let sound_toggle = CheckMenuItem::with_id(
-        app,
-        "sound_toggle",
-        "摸头呼噜声",
-        true,
-        initial.sound_enabled,
-        None::<&str>,
-    )?;
     let always_on_top = CheckMenuItem::with_id(
         app,
         "always_on_top",
@@ -284,9 +260,6 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
             &pause_guard,
             &restart_as_admin,
             &click_through,
-            &privacy_guard,
-            &key_bubbles,
-            &sound_toggle,
             &always_on_top,
             &obs_menu,
             &mcp_toggle,
@@ -316,9 +289,6 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
             &pause_guard,
             &sep1,
             &click_through,
-            &privacy_guard,
-            &key_bubbles,
-            &sound_toggle,
             &always_on_top,
             &breed_menu,
             &kb_menu,
@@ -343,9 +313,6 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
             &pause_guard,
             &sep1,
             &click_through,
-            &privacy_guard,
-            &key_bubbles,
-            &sound_toggle,
             &always_on_top,
             &breed_menu,
             &kb_menu,
@@ -376,9 +343,6 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
     // Keep tray checkmarks synchronized when settings change from right-click menu, toast, or MCP.
     {
         let ct = click_through.clone();
-        let kb = key_bubbles.clone();
-        let pg = privacy_guard.clone();
-        let st = sound_toggle.clone();
         let aot = always_on_top.clone();
         let auto = autostart.clone();
         let ot = obs_toggle.clone();
@@ -388,9 +352,6 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
         app.listen("kuro-settings", move |ev| {
             if let Ok(s) = serde_json::from_str::<AppSettings>(ev.payload()) {
                 let _ = ct.set_checked(s.click_through_locked);
-                let _ = kb.set_checked(s.show_key_bubbles);
-                let _ = pg.set_checked(s.privacy_password_guard);
-                let _ = st.set_checked(s.sound_enabled);
                 let _ = aot.set_checked(s.always_on_top);
                 let _ = auto.set_checked(s.autostart);
                 let _ = ot.set_checked(s.obs_enabled);
@@ -478,30 +439,6 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                     let locked = s.click_through_locked;
                     crate::config::save_settings(&s);
                     let _ = click_through.set_checked(locked);
-                    let _ = app.emit("kuro-settings", s.clone());
-                }
-                "key_bubbles" => {
-                    let mut s = state.settings.lock().unwrap();
-                    s.show_key_bubbles = !s.show_key_bubbles;
-                    let enabled = s.show_key_bubbles;
-                    crate::config::save_settings(&s);
-                    let _ = key_bubbles.set_checked(enabled);
-                    let _ = app.emit("kuro-settings", s.clone());
-                }
-                "privacy_guard" => {
-                    let mut s = state.settings.lock().unwrap();
-                    s.privacy_password_guard = !s.privacy_password_guard;
-                    let enabled = s.privacy_password_guard;
-                    crate::config::save_settings(&s);
-                    let _ = privacy_guard.set_checked(enabled);
-                    let _ = app.emit("kuro-settings", s.clone());
-                }
-                "sound_toggle" => {
-                    let mut s = state.settings.lock().unwrap();
-                    s.sound_enabled = !s.sound_enabled;
-                    let enabled = s.sound_enabled;
-                    crate::config::save_settings(&s);
-                    let _ = sound_toggle.set_checked(enabled);
                     let _ = app.emit("kuro-settings", s.clone());
                 }
                 "always_on_top" => {

@@ -79,7 +79,7 @@ interface SmearFrame {
   alpha: number;
 }
 
-type PawMode = 'idle' | 'curled' | 'poke' | 'mouse';
+type PawMode = 'idle' | 'curled' | 'poke' | 'mouse' | 'dangle';
 
 interface PawState {
   side: 'left' | 'right';
@@ -91,6 +91,8 @@ interface PawState {
   mode: PawMode;
   idleWeight: number;
   curlWeight: number;
+  /// How far this limb has blended into the hanging "picked up" pose.
+  dragWeight: number;
   pokeTime: number;
   impactSquash: number;
   lastActiveAt: number;
@@ -244,6 +246,20 @@ const BODY_SLICES: Array<{ t: number; hw: number }> = [
 /// base has to land on the contour, otherwise its outline cuts a visible step.
 const TEMPLE_ROUND = 3.0;
 const EAR_BASE_X = 34.4 + TEMPLE_ROUND;
+
+/// Head side profile spans t 0.075 (crown edge) → 0.267 (widest point).
+/// The measured table climbed fast right under the ear (d hw / dy ≈ 1.97) then
+/// flattened to a near-vertical "wall" for ~15px (0.26) before turning out to
+/// the cheek again (0.59). That local minimum in slope is what reads as a dent
+/// behind each ear. One cubic Hermite with the measured entry tangent and a
+/// zero exit tangent keeps the slope monotonically decreasing, so the whole
+/// side is a single continuous arc. Endpoints match CUSTOM_BODY_SLICES.
+const HEAD_ARC_T0 = 0.075;
+const HEAD_ARC_T1 = 0.267;
+const HEAD_ARC_HW0 = 36.0;
+const HEAD_ARC_HW1 = 62.2;
+/// (d hw / d s) at s = 0, normalised by (HW1 - HW0) so the formula stays unitless.
+const HEAD_ARC_TANGENT = 3.176;
 
 const CUSTOM_BODY_SLICES: Array<{ t: number; hw: number }> = [
   { t: 0.075, hw: 36.0 },
@@ -805,6 +821,17 @@ export class KuroCatEngine {
   private headsetSpring = new Spring(0, 5.4, 0.70);
   private headphonesOn = false;
 
+  // Picked-up-by-the-scruff pose. `dragLift` blends the whole deformation
+  // (0 = seated, 1 = hanging), `dragSway` is the low-damped horizontal lag that
+  // makes the body trail behind the window, `dragTrail` the vertical sag.
+  private dragLift = new Spring(0, 3.4, 0.52);
+  private dragSway = new Spring(0, 1.55, 0.30);
+  private dragTrail = new Spring(0, 1.9, 0.38);
+  private dragPrev: { x: number; y: number; t: number } | null = null;
+  private dragVelX = 0;
+  private dragVelY = 0;
+  public dragging = false;
+
   // Alive cat emotional state machine: curious (laser-pointer eyes), sleepy loaf (Zzz), idle fidgets, cross (airplane ears + tail desk-thump!)
   private lastInputAt = performance.now();
   private asleep = false;
@@ -914,6 +941,7 @@ export class KuroCatEngine {
       mode: 'idle',
       idleWeight: 1,
       curlWeight: 0,
+      dragWeight: 0,
       pokeTime: 1,
       impactSquash: 0,
       lastActiveAt: -10000,
@@ -930,6 +958,7 @@ export class KuroCatEngine {
       mode: 'idle',
       idleWeight: 1,
       curlWeight: 0,
+      dragWeight: 0,
       pokeTime: 1,
       impactSquash: 0,
       lastActiveAt: -10000,
@@ -1112,24 +1141,105 @@ export class KuroCatEngine {
     this.nextZAt = now + 400;
   }
 
-  // ---- Flexible spine coordinate system (exact match to measured 0.3s -> 2.2s shear!) ----
+  /// Half-width of the head's side profile above the widest point. See HEAD_ARC_*.
+  private headArcHalfWidth(t: number): number {
+    const s = (t - HEAD_ARC_T0) / (HEAD_ARC_T1 - HEAD_ARC_T0);
+    const h10 = s * s * s - 2 * s * s + s;
+    const h01 = -2 * s * s * s + 3 * s * s;
+    return HEAD_ARC_HW0 + (HEAD_ARC_HW1 - HEAD_ARC_HW0) * (h10 * HEAD_ARC_TANGENT + h01);
+  }
 
+  /** Begin/end the "picked up by the scruff" pose. */
+  public setDragging(on: boolean): void {
+    if (this.dragging === on) return;
+    this.dragging = on;
+    this.wakeRendering(performance.now());
+    this.dragPrev = null;
+    this.dragVelX = 0;
+    this.dragVelY = 0;
+    if (on) {
+      // A small kick so the pick-up itself has momentum.
+      this.dragSway.kick(0.34);
+      this.pendantSwing.kick(1.5);
+    } else {
+      // Drop back onto the desk: the lift spring settles the pose, the squash
+      // sells the weight landing.
+      this.squashSpring.kick(0.9);
+      this.deskHopSpring.kick(5.5);
+    }
+  }
+
+  /**
+   * Feed the window position while it is being dragged. The cat never sees
+   * mousemove during a native drag (Rust moves the window), so the caller polls
+   * outerPosition and we derive the velocity that the body lags behind.
+   */
+  public pushDragSample(x: number, y: number, now: number): void {
+    const prev = this.dragPrev;
+    this.dragPrev = { x, y, t: now };
+    if (!prev) return;
+    const dt = (now - prev.t) / 1000;
+    if (dt < 0.004 || dt > 0.25) return;
+    this.dragVelX = (x - prev.x) / dt;
+    this.dragVelY = (y - prev.y) / dt;
+  }
+
+  /**
+   * Advance the picked-up pose springs. Everything is gated on `dragging`, and
+   * each channel snaps to exactly zero once it settles — a seated cat must stay
+   * bit-identical to the pre-drag build.
+   */
+  private stepDragPose(dt: number, now: number): void {
+    if (this.dragging) {
+      // Keep the render loop awake: a 3-second drag must not fall into idle pacing.
+      this.lastInputAt = now;
+      this.dragLift.step(1, dt);
+      this.dragSway.step(Math.max(-1, Math.min(1, -this.dragVelX * 0.0016)), dt);
+      this.dragTrail.step(Math.max(-1, Math.min(1, -this.dragVelY * 0.0012)), dt);
+      return;
+    }
+    this.dragVelX *= Math.exp(-9 * dt);
+    this.dragVelY *= Math.exp(-9 * dt);
+    this.dragLift.step(0, dt);
+    this.dragSway.step(0, dt);
+    this.dragTrail.step(0, dt);
+    if (Math.abs(this.dragLift.x) < 0.004 && Math.abs(this.dragLift.v) < 0.004) this.dragLift.set(0);
+    if (Math.abs(this.dragSway.x) < 0.004 && Math.abs(this.dragSway.v) < 0.004) this.dragSway.set(0);
+    if (Math.abs(this.dragTrail.x) < 0.004 && Math.abs(this.dragTrail.v) < 0.004) this.dragTrail.set(0);
+  }
+
+  // ---- Flexible spine coordinate system (exact match to measured 0.3s -> 2.2s shear!) ----
   private spinePoint(t: number, breath: number): Vec2 {
     // t in [0..1]: 0 = ear tips, 1 = seated base on desk
     const u = Math.max(0, Math.min(1, 1 - t)); // 0 at hips, 1 at head
     const shearCurve = u * u * (3 - 2 * u); // smoothstep from hips up to head!
     // Measured mouse-lean shift (-46px at head) + lively typing left-right body/head sway (+-25px)!
     const leanAmp = this.keyboardLayout === '108' ? 76 : 46;
-    const leanX = (this.spineLean * leanAmp + this.typingSway * 25 + this.strikeRock * 10) * shearCurve;
+    let leanX = (this.spineLean * leanAmp + this.typingSway * 25 + this.strikeRock * 10) * shearCurve;
     const swayDipY = Math.abs(this.typingSway) * 4.0 * shearCurve;
     const sleepSinkY = this.sleepAmount * 16.5 * shearCurve;
     const squashDipY = this.squashSpring.x * 6.5 * shearCurve;
     const hunchY = (this.typingHunch * 13 + this.bodyBob * 3.2 + breath) * shearCurve + swayDipY + sleepSinkY + squashDipY;
     // Slight forward drop when leaning deeply to the mouse
     const leanDropY = Math.abs(this.spineLean) * 6 * shearCurve;
+
+    // Picked up by the scruff: the shoulders stay where the hand holds them, the
+    // body below stretches and hangs, and everything under the neck lags behind
+    // the window. Reference pose: a straight tube with four dangling legs.
+    let tY = t;
+    let dragX = 0;
+    let dragY = 0;
+    const lift = this.dragLift.x;
+    if (lift > 0.0005) {
+      tY = t <= 0.4 ? t : 0.4 + (t - 0.4) * (1 + 0.22 * lift);
+      const hang = Math.min(1, Math.max(0, (t - 0.35) / 0.55));
+      dragX = this.dragSway.x * (9 + 20 * hang);
+      dragY = -18 * lift + this.dragTrail.x * 11 * hang;
+      leanX *= 1 - lift;
+    }
     return {
-      x: this.catCenterX + leanX,
-      y: this.catTopY + t * this.catHeight + hunchY + leanDropY,
+      x: this.catCenterX + leanX + dragX,
+      y: this.catTopY + tY * this.catHeight + hunchY + leanDropY + dragY,
     };
   }
 
@@ -1699,6 +1809,7 @@ export class KuroCatEngine {
 
   private update(dt: number, now: number): void {
     this.elapsed += dt;
+    this.stepDragPose(dt, now);
 
     // Cross-platform lost-MouseUp safety fallback (Fixes #4 on macOS/Linux/web; Windows also reconciles via GetAsyncKeyState)
     const MOUSE_STUCK_FALLBACK_MS = 10_000;
@@ -1890,17 +2001,20 @@ export class KuroCatEngine {
     this.bodyBob = Math.max(0, this.bodyBob - dt * 11.5);
     this.kbBounce = Math.max(0, this.kbBounce - dt * 15);
 
+    // A hanging cat owns its own pose: the mouse/typing channels fade out.
+    const dragL = this.dragLift.x;
     // Playful left-right body & head groove sway during pure typing
     const pureTypingActive = isTypingRecently && this.leftPaw.mode !== 'mouse';
     if (pureTypingActive) {
       this.typingGroovePhase += dt * (4.8 + this.typingEnergy * 5.2);
     }
     const grooveWave = Math.sin(this.typingGroovePhase) * (0.58 + this.typingEnergy * 0.44);
-    const targetTypingSway = pureTypingActive
-      ? Math.max(-1.1, Math.min(1.1, grooveWave * 0.72 + this.lastKeyBias * 0.55))
-      : this.leftPaw.mode === 'mouse' && isTypingRecently
-        ? Math.sin(this.typingGroovePhase) * 0.16
-        : 0;
+    const targetTypingSway =
+      (pureTypingActive
+        ? Math.max(-1.1, Math.min(1.1, grooveWave * 0.72 + this.lastKeyBias * 0.55))
+        : this.leftPaw.mode === 'mouse' && isTypingRecently
+          ? Math.sin(this.typingGroovePhase) * 0.16
+          : 0) * (1 - dragL);
     const swayAcc = (targetTypingSway - this.typingSway) * 118 - this.typingSwayVel * 12.5;
     this.typingSwayVel += swayAcc * dt;
     this.typingSway = Math.max(-1.2, Math.min(1.2, this.typingSway + this.typingSwayVel * dt));
@@ -1916,7 +2030,7 @@ export class KuroCatEngine {
       const tailDir = Math.max(-1, Math.min(1, (this.catTail.tipX - this.catCenterX) / (this.kbWidth * 0.5)));
       targetLean = tailDir * 0.14 * this.catTail.reach;
     }
-    this.spineLean = this.spineLeanSpring.step(targetLean, dt);
+    this.spineLean = this.spineLeanSpring.step(targetLean * (1 - dragL), dt);
 
     // Stable neutral eye reference (no feedback wobble when spine leans toward the mouse!)
     const eyeRefRelX = this.catCenterX / this.logicalW;
@@ -1943,7 +2057,7 @@ export class KuroCatEngine {
       fidgetTilt +
       curiousCock +
       sleepTilt;
-    this.headTilt = this.headTiltSpring.step(desiredHeadTilt, dt) + wakeShake;
+    this.headTilt = this.headTiltSpring.step(desiredHeadTilt * (1 - dragL), dt) + wakeShake;
 
     this.petEnergy = Math.max(0, this.petEnergy - dt * (this.cursorOverCat ? 0.22 : 1.15));
     this.lastDt = dt;
@@ -2167,6 +2281,21 @@ export class KuroCatEngine {
   }
 
   private updatePaw(paw: PawState, dt: number, now: number): void {
+    // Hanging from the scruff: the limb stops tracking the mouse and the keys
+    // entirely and blends into the dangling pose.
+    if (this.dragging) {
+      paw.mode = 'dangle';
+      const rate = 1 - Math.exp(-14 * dt);
+      paw.dragWeight += (1 - paw.dragWeight) * rate;
+      paw.idleWeight += (0 - paw.idleWeight) * rate;
+      paw.curlWeight += (0 - paw.curlWeight) * rate;
+      paw.smears.length = 0;
+      return;
+    }
+    if (paw.dragWeight > 0) {
+      paw.dragWeight += (0 - paw.dragWeight) * (1 - Math.exp(-12 * dt));
+      if (paw.dragWeight < 0.01) paw.dragWeight = 0;
+    }
     const liveMouseX = this.mouseBaseX + this.mouseOffsetX;
     const liveMouseY = this.mouseBaseY + this.mouseOffsetY;
     const heldKey = this.latestHeldKeyFor(paw.side);
@@ -2275,8 +2404,10 @@ export class KuroCatEngine {
     const purrShift = this.squintAmount > 0.4 ? Math.sin(this.elapsed * 22) * 0.45 * this.squintAmount : 0;
 
     // Layer 1: Mini mouse & mechanical keyboard (both hop organically on grumpy tail desk-slam!)
-    this.drawMiniMouse(ctx);
-    this.drawKeyboard(ctx);
+    // They fade out while the cat is lifted: the desk does not follow the hand.
+    const kbAlpha = Math.max(0, 1 - this.dragLift.x);
+    this.drawMiniMouse(ctx, kbAlpha);
+    this.drawKeyboard(ctx, kbAlpha);
 
     // Layer 2: Plush cat tail (above keyboard so near-tail key pats & angry desk-thumps land cleanly, yet tucked behind hip!)
     this.drawTail(ctx);
@@ -2438,9 +2569,10 @@ export class KuroCatEngine {
         : 0;
     const swayAmp = (1.4 + this.typingEnergy * 2.2) * (1 - this.sleepAmount * 0.85);
     const gentleDrift = Math.sin(this.elapsed * (0.9 + this.typingEnergy * 1.4)) * swayAmp;
-    const hipRight = this.spinePoint(0.84, 0);
+    // Hanging, the tail leaves the body higher up so it has room to trail.
+    const hipRight = this.spinePoint(0.84 - 0.12 * this.dragLift.x, 0);
 
-    const startX = hipRight.x + 56;
+    const startX = hipRight.x + 56 - 12 * this.dragLift.x;
     const startY = hipRight.y - 2 + this.sleepAmount * 14;
     let restCp1X = startX + 34;
     let restCp1Y = startY + 4 + gentleDrift * 0.25;
@@ -2509,12 +2641,30 @@ export class KuroCatEngine {
     const patCp2X = nearCp2X + (farCp2X - nearCp2X) * crossLeft;
     const patCp2Y = nearCp2Y + (farCp2Y - nearCp2Y) * crossLeft;
 
-    const cp1X = restCp1X + (patCp1X - restCp1X) * smoothR;
-    const cp1Y = restCp1Y + (patCp1Y - restCp1Y) * smoothR;
-    const cp2X = restCp2X + (patCp2X - restCp2X) * smoothR;
-    const cp2Y = restCp2Y + (patCp2Y - restCp2Y) * smoothR;
-    const endX = restEndX + (patEndX - restEndX) * smoothR;
-    const endY = restEndY + (patEndY - restEndY) * smoothR;
+    let cp1X = restCp1X + (patCp1X - restCp1X) * smoothR;
+    let cp1Y = restCp1Y + (patCp1Y - restCp1Y) * smoothR;
+    let cp2X = restCp2X + (patCp2X - restCp2X) * smoothR;
+    let cp2Y = restCp2Y + (patCp2Y - restCp2Y) * smoothR;
+    let endX = restEndX + (patEndX - restEndX) * smoothR;
+    let endY = restEndY + (patEndY - restEndY) * smoothR;
+
+    // Hanging by the scruff: the tail gives up its upward S-hook and drags down
+    // behind the hip, tip curling back up — same read as the reference pose.
+    const tailLift = this.dragLift.x;
+    if (tailLift > 0.005) {
+      const d1X = startX + 40;
+      const d1Y = startY + 10;
+      const d2X = startX + 88;
+      const d2Y = startY + 138;
+      const dEndX = startX + 62 + this.dragSway.x * 9;
+      const dEndY = startY + 92 + gentleDrift * 0.4;
+      cp1X += (d1X - cp1X) * tailLift;
+      cp1Y += (d1Y - cp1Y) * tailLift;
+      cp2X += (d2X - cp2X) * tailLift;
+      cp2Y += (d2Y - cp2Y) * tailLift;
+      endX += (dEndX - endX) * tailLift;
+      endY += (dEndY - endY) * tailLift;
+    }
     const tipAngle = Math.atan2(endY - cp2Y, endX - cp2X);
     const tipSquash = this.catTail.impactSquash * smoothR;
 
@@ -2544,7 +2694,7 @@ export class KuroCatEngine {
 
     if (this.customSkin) {
       const s = this.customSkin;
-      const tailW = s.tailFluffy ? 20.0 : 16.0;
+      const tailW = (s.tailFluffy ? 20.0 : 16.0) * (1 - 0.22 * this.dragLift.x);
       if (s.outlineColor) {
         ctx.shadowColor = 'rgba(30, 32, 40, 0.22)';
         ctx.shadowBlur = 4;
@@ -2842,7 +2992,7 @@ export class KuroCatEngine {
 
 
 
-  private drawMiniMouse(ctx: CanvasRenderingContext2D): void {
+  private drawMiniMouse(ctx: CanvasRenderingContext2D, alpha = 1): void {
     const mx = this.mouseBaseX + this.mouseOffsetX;
     const my = this.mouseBaseY + this.mouseOffsetY + this.deskHopY * 1.35;
     const rx = 18.5;
@@ -2853,6 +3003,7 @@ export class KuroCatEngine {
     const colors = this.getMouseButtonColors();
 
     ctx.save();
+    ctx.globalAlpha = alpha;
     ctx.translate(mx, my);
     ctx.rotate(-0.06);
 
@@ -2983,7 +3134,7 @@ export class KuroCatEngine {
     ctx.restore();
   }
 
-  private drawKeyboard(ctx: CanvasRenderingContext2D): void {
+  private drawKeyboard(ctx: CanvasRenderingContext2D, alpha = 1): void {
     const layout = getKeyboardLayout(this.keyboardLayout);
     const isCatFacing = this.keyboardOrientation === 'cat';
     const is108 = this.keyboardLayout === '108';
@@ -2993,6 +3144,7 @@ export class KuroCatEngine {
     const innerH = this.kbHeight - padY * 2;
 
     ctx.save();
+    ctx.globalAlpha = alpha;
     ctx.translate(this.kbCenterX, this.kbCenterY + this.kbBounce * 1.1 + this.deskHopY);
     ctx.rotate(this.kbTiltRad);
 
@@ -3205,7 +3357,7 @@ export class KuroCatEngine {
 
     if (this.privacyClose > 0.08) {
       ctx.save();
-      ctx.globalAlpha = this.privacyClose;
+      ctx.globalAlpha = alpha * this.privacyClose;
       ctx.fillStyle = 'rgba(15, 20, 32, 0.74)';
       this.trapezoidPath(ctx, topHalfW - 2, botHalfW - 2, -halfH + 1.5, halfH - 1.5, 5.5);
       ctx.fill();
@@ -3260,10 +3412,14 @@ export class KuroCatEngine {
 
 
   private drawPaw(ctx: CanvasRenderingContext2D, paw: PawState, breath: number): void {
+    // 0) Dangling by the scruff: two straight legs hanging over the belly.
+    const hang = paw.dragWeight;
+    if (hang > 0.02) this.drawDanglePaw(ctx, paw, breath, hang);
+
     // 1) Seated idle vertical front legs (EXACT 4 clean lines of ORIG 0.3s!) OR planted diagonal supporting leg (ORIG 2.2s!)
-    if (paw.idleWeight > 0.05) {
+    if (paw.idleWeight * (1 - hang) > 0.05) {
       ctx.save();
-      ctx.globalAlpha = paw.idleWeight;
+      ctx.globalAlpha = paw.idleWeight * (1 - hang);
 
       if (paw.side === 'right' && this.leftPaw.mode === 'mouse') {
         const sh = this.getLiveShoulder(paw, breath);
@@ -3289,12 +3445,12 @@ export class KuroCatEngine {
     }
 
     // 2) Continuous bent articulated curled chest arm (8.3s / 10.6s / 23.2s / 26.2s!)
-    if (paw.curlWeight > 0.05) {
-      this.drawBentCurledArm(ctx, paw, breath, paw.curlWeight);
+    if (paw.curlWeight * (1 - hang) > 0.05) {
+      this.drawBentCurledArm(ctx, paw, breath, paw.curlWeight * (1 - hang));
     }
 
     // 3) Plump velvety poking / mouse-holding cat arm!
-    const activeArmWeight = Math.max(0, 1 - paw.idleWeight - paw.curlWeight);
+    const activeArmWeight = Math.max(0, 1 - paw.idleWeight - paw.curlWeight) * (1 - hang);
     if (activeArmWeight > 0.05) {
       const sh = this.getLiveShoulder(paw, breath);
       const px = paw.pos.x;
@@ -3319,6 +3475,62 @@ export class KuroCatEngine {
       this.drawPlumpCatArm(ctx, paw.side, sh.x, sh.y, px, py, paw.impactSquash, paw.mode !== 'mouse', false);
       ctx.restore();
     }
+  }
+
+  /**
+   * Two front legs hanging straight down the front of the body, as when a cat
+   * is lifted by the scruff: thin parallel limbs pasted on the belly, paws about
+   * a fifth of a body-height above the bottom edge (matches the reference pose).
+   */
+  private drawDanglePaw(
+    ctx: CanvasRenderingContext2D,
+    paw: PawState,
+    breath: number,
+    weight: number,
+  ): void {
+    const s = this.customSkin;
+    const sign = paw.side === 'left' ? -1 : 1;
+    const top = this.spinePoint(0.56, breath);
+    const bot = this.spinePoint(0.86, breath);
+    // 0.45 of the belly half-width, the same fraction the seated legs use.
+    const x = top.x + sign * 26.5;
+    const half = 6.5;
+    const y0 = top.y;
+    const y1 = bot.y;
+
+    ctx.save();
+    ctx.globalAlpha = weight;
+    ctx.fillStyle = s.pawColor;
+    ctx.beginPath();
+    ctx.ellipse(x, (y0 + y1) / 2, half, (y1 - y0) / 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Two crisp side lines, not a closed outline: the leg has to melt into the
+    // belly at the top instead of showing a seam across it.
+    const legInk = s.legLineColor || 'rgba(140, 130, 120, 0.45)';
+    ctx.strokeStyle = legInk;
+    ctx.lineWidth = 1.3;
+    ctx.lineCap = 'round';
+    for (const sx of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(x + sx * half, y0 + 20);
+      ctx.quadraticCurveTo(x + sx * half, y1 - 9, x + sx * half * 0.72, y1 - 4);
+      ctx.stroke();
+    }
+    // Rounded pad at the tip: slightly wider than the leg, like a real paw.
+    ctx.fillStyle = s.pawColor;
+    ctx.beginPath();
+    ctx.ellipse(x, y1 - 3.6, 7.4, 4.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Two toe dots so the paw still reads as a paw from across the screen.
+    ctx.globalAlpha = weight * 0.55;
+    ctx.fillStyle = s.pawOutlineColor || s.outlineColor || 'rgba(120, 110, 100, 0.6)';
+    for (const dx of [-2.3, 2.3]) {
+      ctx.beginPath();
+      ctx.arc(x + dx, y1 - 2.6, 1.35, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   private drawKeyBubbles(ctx: CanvasRenderingContext2D): void {
@@ -3719,22 +3931,24 @@ export class KuroCatEngine {
     const isBlack = metal === 'black';
     const metalGrad = ctx.createLinearGradient(0, 0, 0, 24);
     if (isBlack) {
-      // Graphite: light enough at the top edge to stay readable on a black coat.
-      metalGrad.addColorStop(0.0, '#7b7f8a');
-      metalGrad.addColorStop(0.32, '#4e5058');
-      metalGrad.addColorStop(0.7, '#2e2f35');
-      metalGrad.addColorStop(1.0, '#191a1e');
+      // Matte graphite: near-flat fill, only the faintest top light. The pale
+      // rim below is what keeps the silhouette readable on dark fur.
+      metalGrad.addColorStop(0.0, '#242428');
+      metalGrad.addColorStop(0.6, '#1b1b1f');
+      metalGrad.addColorStop(1.0, '#131316');
     } else {
       metalGrad.addColorStop(0.0, '#ffeeb4');
       metalGrad.addColorStop(0.35, '#eec868');
       metalGrad.addColorStop(0.72, '#c99a3c');
       metalGrad.addColorStop(1.0, '#a3761f');
     }
-    // A pale rim on graphite keeps the silhouette from vanishing into dark fur.
-    const rim = isBlack ? 'rgba(216, 221, 232, 0.62)' : 'rgba(104, 74, 20, 0.9)';
-    const wire = isBlack ? 'rgba(198, 203, 214, 0.8)' : 'rgba(158, 116, 42, 0.9)';
+    // A whisper of a pale rim on matte graphite so it still reads as an object.
+    const rim = isBlack ? 'rgba(210, 214, 224, 0.45)' : 'rgba(104, 74, 20, 0.9)';
+    // The wire takes the charm's own colour instead of contrasting with it.
+    const wire = isBlack ? 'rgba(40, 40, 46, 0.95)' : 'rgba(158, 116, 42, 0.9)';
 
-    const cy = 17.2;
+    // 8.4px of wire became 5.6px: the charm hangs a third closer to the knit.
+    const cy = 14.4;
     const inkTop = cy - 9;
 
     // Connector: one hair-thin wire through the knit, not a chunky chain.
@@ -3756,12 +3970,10 @@ export class KuroCatEngine {
     // of its em box, so it is measured and scaled to an exact on-screen height
     // (and re-centred by its real ink box) instead of trusting the baseline.
     const clef = '\u{1D122}';
-    const box = this.clefBox(18);
+    const box = this.clefBox(17);
     ctx.font = box.font;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
-    ctx.lineWidth = isBlack ? 1.0 : 1.1;
-    ctx.strokeStyle = rim;
     // Soft contact shadow keeps a metal charm from melting into a light coat.
     ctx.save();
     ctx.shadowColor = isBlack ? 'rgba(10, 10, 14, 0.4)' : 'rgba(40, 28, 8, 0.32)';
@@ -3770,6 +3982,13 @@ export class KuroCatEngine {
     ctx.fillStyle = metalGrad;
     ctx.fillText(clef, box.dx, cy + box.dy);
     ctx.restore();
+    // Thicken the letterform itself: at 17px the clef is a hairline, so the same
+    // colour is stroked under the outline to roughly double the stem weight.
+    ctx.strokeStyle = isBlack ? '#1c1c20' : '#e8bf66';
+    ctx.lineWidth = 1.6;
+    ctx.strokeText(clef, box.dx, cy + box.dy);
+    ctx.lineWidth = isBlack ? 1.0 : 1.1;
+    ctx.strokeStyle = rim;
     ctx.strokeText(clef, box.dx, cy + box.dy);
 
     ctx.restore();
@@ -3789,11 +4008,14 @@ export class KuroCatEngine {
   ): void {
     const col = s.bellCollarColor!;
     const cx = (top.x + bot.x) * 0.5 + purrShift;
-    const hw = bot.hw + 2.6;
-    // The scarf and the collar never share the neck, so this always sits on the
+    // The strap and the collar never share the neck, so this always sits on the
     // bare neck slice — no tuck-under offset needed.
     const bandH = bot.y - top.y;
     const y = top.y + bandH * 0.66;
+    // Sampling the widest slice below the neck made the ends stick out ~7.5px.
+    // Interpolate the contour at the strap's own height instead (+0.4 for the
+    // outline), which leaves only 2-3px of overhang.
+    const hw = top.hw + (bot.hw - top.hw) * 0.66 + 0.4;
     const sag = 6.4;
     const strapY = (f: number) => y + sag * (1 - (2 * f - 1) ** 2);
 
@@ -3826,67 +4048,78 @@ export class KuroCatEngine {
     ctx.stroke();
     ctx.globalAlpha = 1;
 
-    // Bell: hangs from the lowest point of the strap.
+    // Bell: hangs from the lowest point of the strap, 2px lower than before but
+    // still attached — the hanger below stretches to bridge the gap.
     const bx = cx;
-    const br = 6.2;
-    const by = strapY(0.5) + br + 1.4;
+    const br = 7.2;
+    const by = strapY(0.5) + br + 3.4;
 
-    // Small hanger loop between strap and bell.
+    // Vertical oval hanger: top tucked under the strap, bottom into the bell.
+    const loopTop = strapY(0.5) + 0.6;
+    const loopBot = by - br + 0.4;
+    const loopCy = (loopTop + loopBot) / 2;
+    const loopRy = Math.max(1.6, (loopBot - loopTop) / 2);
     ctx.strokeStyle = 'rgba(94, 68, 16, 0.95)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(bx, by - br - 0.8, 1.25, 0, Math.PI * 2);
+    ctx.ellipse(bx, loopCy, 1.5, loopRy, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.strokeStyle = '#e6bd5c';
     ctx.lineWidth = 0.8;
     ctx.beginPath();
-    ctx.arc(bx, by - br - 0.8, 1.25, 0, Math.PI * 2);
+    ctx.ellipse(bx, loopCy, 1.5, loopRy, 0, 0, Math.PI * 2);
     ctx.stroke();
 
+    // Flat, three-stop brass: a cartoon bell reads better than a photo sphere.
     const bellGrad = ctx.createRadialGradient(
-      bx - br * 0.38,
-      by - br * 0.5,
-      br * 0.16,
+      bx - br * 0.36,
+      by - br * 0.46,
+      br * 0.12,
       bx,
       by,
-      br * 1.2,
+      br * 1.15,
     );
-    bellGrad.addColorStop(0.0, '#fff8d8');
-    bellGrad.addColorStop(0.3, '#f8dc84');
-    bellGrad.addColorStop(0.7, '#d9a531');
-    bellGrad.addColorStop(1.0, '#96700f');
+    bellGrad.addColorStop(0.0, '#ffe9a8');
+    bellGrad.addColorStop(0.45, '#f7cd55');
+    bellGrad.addColorStop(1.0, '#d9a02a');
     ctx.beginPath();
     ctx.arc(bx, by, br, 0, Math.PI * 2);
     ctx.fillStyle = bellGrad;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(96, 68, 14, 0.95)';
-    ctx.lineWidth = 0.9;
+    ctx.strokeStyle = '#6b4a10';
+    ctx.lineWidth = 1.6;
     ctx.stroke();
 
     // Dark lip + clapper under it: what makes a sphere read as a jingle bell.
     ctx.beginPath();
-    ctx.ellipse(bx, by + br * 0.56, br * 0.62, br * 0.24, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(112, 76, 12, 0.72)';
+    ctx.ellipse(bx, by + br * 0.58, br * 0.66, br * 0.26, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(122, 84, 14, 0.78)';
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(bx, by + br * 0.62, br * 0.2, 0, Math.PI * 2);
+    ctx.arc(bx, by + br * 0.62, br * 0.22, 0, Math.PI * 2);
     ctx.fillStyle = '#5d3f08';
     ctx.fill();
 
     // Horizontal seam just above the lip, like a pressed brass bell.
-    ctx.strokeStyle = 'rgba(120, 84, 16, 0.5)';
+    ctx.globalAlpha = 0.35;
+    ctx.strokeStyle = 'rgba(120, 84, 16, 1)';
     ctx.lineWidth = 0.8;
     ctx.beginPath();
     ctx.moveTo(bx - br * 0.82, by + br * 0.2);
     ctx.quadraticCurveTo(bx, by + br * 0.44, bx + br * 0.82, by + br * 0.2);
     ctx.stroke();
+    ctx.globalAlpha = 1;
 
-    // Highlight arc on the upper-left shoulder.
-    ctx.globalAlpha = 0.75;
-    ctx.strokeStyle = '#fffdf2';
-    ctx.lineWidth = 1.15;
+    // Cartoon highlight: one big round glint plus a short shoulder arc.
+    ctx.fillStyle = 'rgba(255, 253, 240, 0.92)';
     ctx.beginPath();
-    ctx.arc(bx, by, br * 0.68, Math.PI * 1.04, Math.PI * 1.5);
+    ctx.arc(bx - br * 0.34, by - br * 0.42, br * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.7;
+    ctx.strokeStyle = '#fffdf2';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(bx, by, br * 0.66, Math.PI * 1.06, Math.PI * 1.42);
     ctx.stroke();
     ctx.globalAlpha = 1;
 
@@ -3912,12 +4145,10 @@ export class KuroCatEngine {
     for (const slice of CUSTOM_BODY_SLICES) {
       const sp = this.spinePoint(slice.t, breath);
       const widen = slice.t > 0.45 ? bellySwell : 1;
-      let hw = slice.hw * widen;
-      // The head's side used to run dead vertical for ~15px under each ear before it
-      // turned out toward the cheek, which read as a corner right below the ear.
-      // TEMPLE_ROUND here rounds that stretch out into an arc; the ears sit at
-      // EAR_BASE_X so their base stays flush on the new contour.
-      hw += TEMPLE_ROUND * Math.exp(-(((slice.t - 0.175) / 0.058) ** 2));
+      // Above the widest point the side is one Hermite arc (see HEAD_ARC_*), which
+      // replaces both the flat table and the old TEMPLE_ROUND Gaussian patch.
+      let hw =
+        slice.t <= HEAD_ARC_T1 ? this.headArcHalfWidth(slice.t) : slice.hw * widen;
       // faceWidth: full effect across the head, then smoothly released across the
       // neck (0.40 -> 0.52) with a smoothstep, so the head→shoulder junction stays
       // one continuous arc. A hard cutoff here used to leave a ledge exactly where
@@ -3936,6 +4167,18 @@ export class KuroCatEngine {
       // right under the ear before the body swells again, which reads as a kink.
       // A fuller face pulls a little more of the jaw with it.
       hw += (3.4 + tune.cheekFull * 2.0) * Math.exp(-(((slice.t - 0.415) / 0.072) ** 2));
+      // Picked up by the scruff: the pear-shaped seated body straightens into a
+      // tube. Below the shoulders every slice is pulled toward the head's width
+      // (~60px) instead of being scaled down — the reference pose is a rectangle,
+      // not a thinner pear. The bottom cap keeps its round seat.
+      const dragLift = this.dragLift.x;
+      if (dragLift > 0.0005) {
+        const bs = Math.min(1, Math.max(0, (slice.t - 0.42) / 0.2));
+        const bsS = bs * bs * (3 - 2 * bs);
+        const cap = Math.min(1, Math.max(0, (0.95 - slice.t) / 0.08));
+        const capS = cap * cap * (3 - 2 * cap);
+        hw += (60 - hw) * 0.8 * dragLift * bsS * capS;
+      }
 
       if (slice.t <= 0.38) {
         const tiltW = slice.t <= 0.30 ? 1.0 : (0.42 - slice.t) / 0.12;
@@ -3965,24 +4208,57 @@ export class KuroCatEngine {
     ctx.shadowBlur = s.isDarkBase ? 1.6 : 5;
     if (!s.isDarkBase) ctx.shadowOffsetY = 2;
 
-    // 1) Grounded hind paws always rendered in seated posture (no idle disappear/blink; Fixes #1)
+    // 1) Grounded hind paws always rendered in seated posture (no idle disappear/blink; Fixes #1).
+    // Lifted by the scruff they fade out and two dangling legs take over.
+    const hindLift = this.dragLift.x;
     ctx.fillStyle = s.pawColor;
     ctx.strokeStyle = s.pawOutlineColor || s.outlineColor || 'transparent';
     ctx.lineWidth = 1.85;
-    for (const [fx, fy, rx, ry] of [
-      [basePt.x - 42, basePt.y - 3, 14.5, 11.5],
-      [basePt.x + 32, basePt.y - 1, 15.0, 11.5],
-    ]) {
-      ctx.beginPath();
-      ctx.ellipse(fx, fy, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
-      if (s.pawOutlineColor || s.outlineColor) {
-        ctx.save();
-        ctx.shadowBlur = 0;
-        ctx.shadowOffsetY = 0;
-        ctx.stroke();
-        ctx.restore();
+    if (hindLift < 0.99) {
+      ctx.save();
+      ctx.globalAlpha = 1 - hindLift;
+      for (const [fx, fy, rx, ry] of [
+        [basePt.x - 42, basePt.y - 3, 14.5, 11.5],
+        [basePt.x + 32, basePt.y - 1, 15.0, 11.5],
+      ]) {
+        ctx.beginPath();
+        ctx.ellipse(fx, fy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (s.pawOutlineColor || s.outlineColor) {
+          ctx.save();
+          ctx.shadowBlur = 0;
+          ctx.shadowOffsetY = 0;
+          ctx.stroke();
+          ctx.restore();
+        }
       }
+      ctx.restore();
+    }
+    if (hindLift > 0.01) {
+      // Hind legs hang straight down past the bottom edge, shorter than the front
+      // pair — same silhouette as the reference pose.
+      ctx.save();
+      for (const side of [-1, 1] as const) {
+        const hx = basePt.x + side * 33;
+        const topY = basePt.y - 14;
+        const legBot = basePt.y + 44;
+        ctx.globalAlpha = hindLift;
+        ctx.fillStyle = s.pawColor;
+        ctx.beginPath();
+        ctx.ellipse(hx, (topY + legBot) / 2, 8.5, (legBot - topY) / 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Rounded foot: an ellipse alone reads as a pointed spike.
+        ctx.beginPath();
+        ctx.ellipse(hx, legBot, 9.5, 6.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (s.pawOutlineColor || s.outlineColor) {
+          ctx.globalAlpha = hindLift * 0.45;
+          ctx.strokeStyle = s.pawOutlineColor || s.outlineColor!;
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
     }
 
     // 2) Unified flexible body path

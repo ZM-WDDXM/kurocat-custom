@@ -65,28 +65,6 @@
         </div>
       </div>
 
-      <div class="color-pop" id="color-pop" hidden>
-        <div class="color-mode-tabs">
-          <button class="kb-pill active" data-colormode="hsv" type="button">色板</button>
-          <button class="kb-pill" data-colormode="rgb" type="button">RGB</button>
-          <button class="kb-pill" data-colormode="hex" type="button">HEX</button>
-        </div>
-        <div class="color-mode" data-mode="hsv">
-          <canvas id="color-sv" width="216" height="104"></canvas>
-          <input type="range" class="color-hue" id="color-hue" min="0" max="360" step="1" value="0" />
-        </div>
-        <div class="color-mode" data-mode="rgb" hidden>
-          <label class="rgb-row"><span class="rgb-ch" style="color:#ff6b6b">R</span><input type="range" class="scale-slider rgb-slider" id="rgb-r" min="0" max="255" step="1" value="0" /><b id="rgb-r-v">0</b></label>
-          <label class="rgb-row"><span class="rgb-ch" style="color:#7ee08a">G</span><input type="range" class="scale-slider rgb-slider" id="rgb-g" min="0" max="255" step="1" value="0" /><b id="rgb-g-v">0</b></label>
-          <label class="rgb-row"><span class="rgb-ch" style="color:#6ba8ff">B</span><input type="range" class="scale-slider rgb-slider" id="rgb-b" min="0" max="255" step="1" value="0" /><b id="rgb-b-v">0</b></label>
-        </div>
-        <div class="color-mode" data-mode="hex" hidden>
-          <input type="text" class="color-hex" id="color-hex" maxlength="7" spellcheck="false" placeholder="#5b4fa8" />
-        </div>
-        <div class="color-pop-row">
-          <button type="button" class="kb-pill" id="color-close">完成</button>
-        </div>
-      </div>
     </div>
 
     <div id="context-menu" class="context-menu floating-side-menu tab-menu-layout">
@@ -111,6 +89,29 @@
           <div class="menu-scale-row" id="cat-rail-row">
             <span class="menu-scale-label">猫舍</span>
             <div class="cat-rail" id="breed-pills"></div>
+          </div>
+
+          <div class="menu-scale-row" id="scale-row">
+            <div class="scale-header">
+              <span class="menu-scale-label">尺寸缩放</span>
+              <button class="scale-value-btn" id="scale-value" type="button" title="点击复位 100%">100%</button>
+            </div>
+            <div class="scale-slider-wrap">
+              <input
+                type="range"
+                id="scale-slider"
+                class="scale-slider"
+                min="20"
+                max="150"
+                step="1"
+                value="100"
+              />
+              <div class="scale-ticks">
+                <span>20%</span>
+                <span class="scale-tick-mid">100%</span>
+                <span>150%</span>
+              </div>
+            </div>
           </div>
 
           <div class="menu-scale-row" id="accessory-row">
@@ -153,41 +154,18 @@
                 </div>
               </div>
               <div class="accessory-row">
-                <span class="accessory-name">电竞耳机</span>
-                <div class="accessory-dots" role="radiogroup" aria-label="电竞耳机">
+                <span class="accessory-name">耳机</span>
+                <div class="accessory-dots" role="radiogroup" aria-label="耳机">
                   <button class="acc-opt" data-headphonemode="off" type="button" title="不戴耳机" role="radio" aria-checked="false">
                     <span class="acc-opt-label">关闭</span><span class="acc-dot"></span>
                   </button>
-                  <button class="acc-opt" data-headphonemode="auto" type="button" title="检测到玩游戏时自动戴上电竞耳机，退出后自动摘下" role="radio" aria-checked="false">
+                  <button class="acc-opt" data-headphonemode="auto" type="button" title="检测到玩游戏时自动戴上耳机，退出后自动摘下" role="radio" aria-checked="false">
                     <span class="acc-opt-label">自动</span><span class="acc-dot"></span>
                   </button>
-                  <button class="acc-opt" data-headphonemode="on" type="button" title="随时一直戴着电竞耳机" role="radio" aria-checked="false">
+                  <button class="acc-opt" data-headphonemode="on" type="button" title="随时一直戴着耳机" role="radio" aria-checked="false">
                     <span class="acc-opt-label">常戴</span><span class="acc-dot"></span>
                   </button>
                 </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="menu-scale-row">
-            <div class="scale-header">
-              <span class="menu-scale-label">尺寸缩放</span>
-              <button class="scale-value-btn" id="scale-value" type="button" title="点击复位 100%">100%</button>
-            </div>
-            <div class="scale-slider-wrap">
-              <input
-                type="range"
-                id="scale-slider"
-                class="scale-slider"
-                min="20"
-                max="150"
-                step="1"
-                value="100"
-              />
-              <div class="scale-ticks">
-                <span>20%</span>
-                <span class="scale-tick-mid">100%</span>
-                <span>150%</span>
               </div>
             </div>
           </div>
@@ -211,19 +189,19 @@
             <span class="menu-check" id="chk-privacy">✓</span>
           </button>
           <button class="menu-item" data-action="toggle-bubbles">
-            <span>悬浮按键气泡</span>
+            <span>按键悬浮气泡</span>
             <span class="menu-check" id="chk-bubbles">✓</span>
           </button>
 
           <div class="menu-scale-row">
             <span class="menu-scale-label">键盘配列与方向</span>
             <div class="kb-pills">
-              <button class="kb-pill active" data-kblayout="65" type="button">65% 紧凑</button>
-              <button class="kb-pill" data-kblayout="108" type="button">108 全尺寸</button>
+              <button class="kb-pill active" data-kblayout="65" type="button">紧凑</button>
+              <button class="kb-pill" data-kblayout="108" type="button">全尺寸</button>
             </div>
             <div class="kb-pills">
               <button class="kb-pill active" data-kborient="cat" type="button">面向猫咪</button>
-              <button class="kb-pill" data-kborient="viewer" type="button">面向观众</button>
+              <button class="kb-pill" data-kborient="viewer" type="button">面向主人</button>
             </div>
           </div>
 
@@ -316,6 +294,31 @@
 
       <div class="tab-footer">
         <button class="footer-btn danger" data-action="quit" type="button">退出</button>
+      </div>
+    </div>
+
+    <!-- Colour picker: a window-level fixed overlay, so the my-cat panel's
+         overflow can never clip it and it can sit lower than the panel bottom. -->
+    <div class="color-pop" id="color-pop" hidden>
+      <div class="color-mode-tabs">
+        <button class="kb-pill active" data-colormode="hsv" type="button">色板</button>
+        <button class="kb-pill" data-colormode="rgb" type="button">RGB</button>
+        <button class="kb-pill" data-colormode="hex" type="button">HEX</button>
+      </div>
+      <div class="color-mode" data-mode="hsv">
+        <canvas id="color-sv" width="216" height="104"></canvas>
+        <input type="range" class="color-hue" id="color-hue" min="0" max="360" step="1" value="0" />
+      </div>
+      <div class="color-mode" data-mode="rgb" hidden>
+        <label class="rgb-row"><span class="rgb-ch" style="color:#ff6b6b">R</span><input type="range" class="scale-slider rgb-slider" id="rgb-r" min="0" max="255" step="1" value="0" /><b id="rgb-r-v">0</b></label>
+        <label class="rgb-row"><span class="rgb-ch" style="color:#7ee08a">G</span><input type="range" class="scale-slider rgb-slider" id="rgb-g" min="0" max="255" step="1" value="0" /><b id="rgb-g-v">0</b></label>
+        <label class="rgb-row"><span class="rgb-ch" style="color:#6ba8ff">B</span><input type="range" class="scale-slider rgb-slider" id="rgb-b" min="0" max="255" step="1" value="0" /><b id="rgb-b-v">0</b></label>
+      </div>
+      <div class="color-mode" data-mode="hex" hidden>
+        <input type="text" class="color-hex" id="color-hex" maxlength="7" spellcheck="false" placeholder="#5b4fa8" />
+      </div>
+      <div class="color-pop-row">
+        <button type="button" class="kb-pill" id="color-close">完成</button>
       </div>
     </div>
 
