@@ -418,6 +418,53 @@ body.my-cat-open .floating-side-menu {
   background: var(--accent);
 }
 
+/* Pendant sub-row: no heading of its own, the label tucks in next to the dots. */
+/* Two classes so this beats the `.accessory-row + .accessory-row` divider. */
+.accessory-row.accessory-row-sub {
+  justify-content: flex-end;
+  gap: 7px;
+  padding: 4px 0 7px;
+  border-top: 0;
+}
+
+.accessory-row-sub .accessory-dots {
+  margin-left: 0;
+}
+
+.accessory-sub-name {
+  flex: none;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.accessory-row-sub .acc-opt-label {
+  font-size: 11px;
+}
+
+.accessory-row-sub.is-disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* Metal swatches: the dot itself shows the metal instead of the accent colour. */
+#pendant-dots .acc-opt[data-pendant='gold'] .acc-dot {
+  background: #dfbc5f;
+  border-color: #b08c2c;
+}
+
+#pendant-dots .acc-opt[data-pendant='black'] .acc-dot {
+  background: #3a3a40;
+  border-color: #6c6f78;
+}
+
+#pendant-dots .acc-opt[data-pendant='gold'].active .acc-dot,
+#pendant-dots .acc-opt[data-pendant='black'].active .acc-dot {
+  outline: 2px solid var(--accent);
+  outline-offset: 1.5px;
+}
+
 .behavior-label-row {
   padding-bottom: 0;
 }

@@ -160,6 +160,10 @@ pub struct CatSkinConfig {
     #[serde(default)]
     pub scarf_pendant: bool,
 
+    // Charm metal: "gold" (default) or "black". Unknown values fall back to gold.
+    #[serde(default = "default_pendant_color")]
+    pub pendant_color: String,
+
     // Bell collar strap colour: None = no collar (the bell itself is always gold)
     #[serde(default)]
     pub bell_collar_color: Option<String>,
@@ -175,6 +179,10 @@ pub struct CatSkinConfig {
 
 fn default_eye_top() -> String {
     "#d4f044".to_string()
+}
+
+fn default_pendant_color() -> String {
+    "gold".to_string()
 }
 
 pub fn cats_path() -> PathBuf {
@@ -210,6 +218,7 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
             face_tuning: None,
             scarf_color: None,
             scarf_pendant: false,
+            pendant_color: default_pendant_color(),
             bell_collar_color: None,
             rmb_color: None,
             bubble_color: Some("#ffffff".to_string()),
@@ -258,6 +267,7 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
             face_tuning: None,
             scarf_color: None,
             scarf_pendant: false,
+            pendant_color: default_pendant_color(),
             bell_collar_color: None,
             rmb_color: None,
             bubble_color: Some("#ffffff".to_string()),
@@ -306,6 +316,7 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
             face_tuning: None,
             scarf_color: None,
             scarf_pendant: false,
+            pendant_color: default_pendant_color(),
             bell_collar_color: None,
             rmb_color: None,
             bubble_color: Some("#ffffff".to_string()),
@@ -354,6 +365,7 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
             face_tuning: None,
             scarf_color: None,
             scarf_pendant: false,
+            pendant_color: default_pendant_color(),
             bell_collar_color: None,
             rmb_color: None,
             bubble_color: Some("#ffffff".to_string()),
@@ -402,6 +414,7 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
             face_tuning: None,
             scarf_color: None,
             scarf_pendant: false,
+            pendant_color: default_pendant_color(),
             bell_collar_color: None,
             rmb_color: None,
             bubble_color: Some("#ffffff".to_string()),
@@ -450,6 +463,7 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
             face_tuning: None,
             scarf_color: None,
             scarf_pendant: false,
+            pendant_color: default_pendant_color(),
             bell_collar_color: None,
             rmb_color: None,
             bubble_color: Some("#ffffff".to_string()),
@@ -539,6 +553,7 @@ pub fn preset_cats() -> Vec<CatSkinConfig> {
             spots: vec![],
             scarf_color: Some("#5b4fa8".to_string()),
             scarf_pendant: false,
+            pendant_color: default_pendant_color(),
             bell_collar_color: None,
             bubble_color: Some("#ffffff".to_string()),
         },
@@ -551,6 +566,7 @@ pub fn load_custom_cats() -> Vec<CatSkinConfig> {
         if let Ok(mut parsed) = serde_json::from_str::<Vec<CatSkinConfig>>(&content) {
             for c in &mut parsed {
                 c.id = sanitize_cat_id(&c.id);
+                normalize_accessories(c);
             }
             return parsed;
         }
@@ -579,11 +595,33 @@ pub fn all_cats() -> Vec<CatSkinConfig> {
     list
 }
 
+/// The knit scarf and the bell collar occupy the same spot on the neck, so only
+/// one of them may be on. Callers that bypass the UI (MCP, hand-edited JSON) get
+/// the same result here: the bell collar wins, the scarf and its charm are dropped.
+pub fn normalize_accessories(cat: &mut CatSkinConfig) {
+    let has_collar = cat
+        .bell_collar_color
+        .as_deref()
+        .map(|c| !c.trim().is_empty())
+        .unwrap_or(false);
+    if has_collar {
+        cat.scarf_color = None;
+        cat.scarf_pendant = false;
+    }
+    if cat.scarf_color.is_none() {
+        cat.scarf_pendant = false;
+    }
+    if cat.pendant_color.trim() != "black" {
+        cat.pendant_color = "gold".to_string();
+    }
+}
+
 pub fn upsert_custom_cat(mut cat: CatSkinConfig) -> Result<CatSkinConfig, String> {
     cat.id = sanitize_cat_id(&cat.id);
     if cat.name.trim().is_empty() {
         cat.name = cat.id.clone();
     }
+    normalize_accessories(&mut cat);
     let mut custom = load_custom_cats();
     if let Some(existing) = custom.iter_mut().find(|c| c.id == cat.id) {
         *existing = cat.clone();

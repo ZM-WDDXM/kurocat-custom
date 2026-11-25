@@ -74,6 +74,8 @@ export interface CatSkinConfig {
   scarfColor?: string | null;
   /** Bass-clef charm dangling from the knit scarf (needs scarfColor). */
   scarfPendant?: boolean;
+  /** Charm metal: 'gold' (default) or 'black' graphite. */
+  pendantColor?: string;
   /** Bell collar strap colour; null/empty = no collar (the bell is always gold). */
   bellCollarColor?: string | null;
   /** Key-press bubble top-face colour (defaults to white). */
@@ -127,6 +129,7 @@ export interface ResolvedSkin {
   rmbColor: string | null;
   scarfColor: string | null;
   scarfPendant: boolean;
+  pendantColor: 'gold' | 'black';
   bellCollarColor: string | null;
   bubbleColor: string;
   spots: CatSpot[];
@@ -156,6 +159,9 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
   const pawColor = raw.pawColor || (pattern === 'tuxedo' ? '#faf9f5' : fur);
   const armColor = raw.armColor || fur;
   const pawIsLight = isLightColor(pawColor);
+  // One accessory per neck: the bell collar displaces the knit scarf.
+  const bellCollar = raw.bellCollarColor?.trim() || null;
+  const scarf = raw.scarfColor?.trim() || null;
 
   return {
     id: raw.id,
@@ -209,10 +215,13 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
     accentColor: raw.accentColor || '#d2f244',
     accentSideColor: raw.accentSideColor || '#8cb014',
     rmbColor: raw.rmbColor?.trim() || null,
-    scarfColor: raw.scarfColor?.trim() || null,
+    // The scarf and the bell collar fight for the same spot on the neck, so only
+    // one may render (the bell wins if a config somehow carries both).
+    scarfColor: bellCollar ? null : scarf,
     // The charm only exists as part of the scarf, so it can never float alone.
-    scarfPendant: Boolean(raw.scarfPendant) && Boolean(raw.scarfColor?.trim()),
-    bellCollarColor: raw.bellCollarColor?.trim() || null,
+    scarfPendant: Boolean(raw.scarfPendant) && Boolean(scarf) && !bellCollar,
+    pendantColor: raw.pendantColor === 'black' ? 'black' : 'gold',
+    bellCollarColor: bellCollar,
     bubbleColor: raw.bubbleColor?.trim() || '#ffffff',
     spots: Array.isArray(raw.spots) ? raw.spots : [],
   };

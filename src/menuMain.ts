@@ -778,16 +778,14 @@ function wireScarfToggle(): void {
     btn.addEventListener('click', () => {
       const cat = getActiveCat();
       if (!cat) return;
-      const state = btn.dataset.scarfstate;
-      if (state !== 'off' && state !== 'on' && state !== 'pendant') return;
-      const isOn = Boolean(cat.scarfColor);
-      const isPendant = Boolean(cat.scarfPendant);
+      const wantOn = btn.dataset.scarfstate === 'on';
       // Swallow clicks on the state that is already active.
-      if (state === 'off' ? !isOn : isOn && (state === 'pendant') === isPendant) return;
+      if (wantOn === Boolean(cat.scarfColor)) return;
+      // Turning the scarf on pushes the bell collar off: one accessory per neck.
       applyCatPatch(
-        state === 'off'
-          ? { scarfColor: null, scarfPendant: false }
-          : { scarfColor: cat.scarfColor || DEFAULT_SCARF, scarfPendant: state === 'pendant' },
+        wantOn
+          ? { scarfColor: cat.scarfColor || DEFAULT_SCARF, bellCollarColor: null }
+          : { scarfColor: null, scarfPendant: false },
       );
     });
   });
@@ -802,14 +800,29 @@ function syncCatColorUI(): void {
     swatch.style.background = /^#[0-9a-fA-F]{6}$/.test(v) ? v : '#c8c8c8';
   }
   const scarfOn = Boolean(cat && cat.scarfColor);
-  const scarfState = !scarfOn ? 'off' : cat?.scarfPendant ? 'pendant' : 'on';
   document.querySelectorAll<HTMLButtonElement>('[data-scarfstate]').forEach((btn) => {
-    const on = btn.dataset.scarfstate === scarfState;
+    const on = btn.dataset.scarfstate === (scarfOn ? 'on' : 'off');
     btn.classList.toggle('active', on);
     btn.setAttribute('aria-checked', on ? 'true' : 'false');
   });
   const scarfSwatch = document.getElementById('col-scarf') as HTMLButtonElement | null;
   if (scarfSwatch) scarfSwatch.disabled = !scarfOn;
+
+  // Charm sub-row: only meaningful while the scarf is on.
+  const pendantOn = scarfOn && Boolean(cat?.scarfPendant);
+  const pendantMetal = cat?.pendantColor === 'black' ? 'black' : 'gold';
+  const pendantRow = document.getElementById('pendant-row');
+  if (pendantRow) {
+    pendantRow.classList.toggle('is-disabled', !scarfOn);
+    pendantRow.setAttribute('aria-disabled', scarfOn ? 'false' : 'true');
+  }
+  document.querySelectorAll<HTMLButtonElement>('[data-pendant]').forEach((btn) => {
+    const value = btn.dataset.pendant;
+    const on = value === 'off' ? !pendantOn : pendantOn && value === pendantMetal;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-checked', on ? 'true' : 'false');
+    btn.tabIndex = scarfOn ? 0 : -1;
+  });
 
   const collarOn = Boolean(cat && cat.bellCollarColor);
   document.querySelectorAll<HTMLButtonElement>('[data-collar]').forEach((btn) => {
@@ -1043,7 +1056,7 @@ async function bootstrap(): Promise<void> {
     }
 
     const target = (e.target as HTMLElement).closest<HTMLElement>(
-      '[data-action], [data-breed], [data-headphonemode], [data-collar], [data-kblayout], [data-kborient], [data-tailmode]',
+      '[data-action], [data-breed], [data-headphonemode], [data-collar], [data-pendant], [data-kblayout], [data-kborient], [data-tailmode]',
     );
     if (!target) return;
 
@@ -1053,7 +1066,27 @@ async function bootstrap(): Promise<void> {
       if (!cat) return;
       const next = collarAttr === 'on' ? cat.bellCollarColor || DEFAULT_COLLAR : null;
       if (next === (cat.bellCollarColor || null)) return;
-      applyCatPatch({ bellCollarColor: next });
+      // The collar takes the neck, so the scarf and its charm step aside.
+      applyCatPatch(
+        next
+          ? { bellCollarColor: next, scarfColor: null, scarfPendant: false }
+          : { bellCollarColor: null },
+      );
+      return;
+    }
+
+    const pendantAttr = target.dataset.pendant;
+    if (pendantAttr === 'off' || pendantAttr === 'gold' || pendantAttr === 'black') {
+      const cat = getActiveCat();
+      if (!cat || !cat.scarfColor) return;
+      if (pendantAttr === 'off') {
+        if (!cat.scarfPendant) return;
+        applyCatPatch({ scarfPendant: false });
+      } else {
+        const metal = cat.pendantColor === 'black' ? 'black' : 'gold';
+        if (cat.scarfPendant && metal === pendantAttr) return;
+        applyCatPatch({ scarfPendant: true, pendantColor: pendantAttr });
+      }
       return;
     }
 

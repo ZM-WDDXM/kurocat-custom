@@ -845,6 +845,11 @@ export class KuroCatEngine {
   private bodyBob = 0;
   private kbBounce = 0;
 
+  // Scarf charm pendulum: a real spring, driven by the horizontal motion of the
+  // neck it hangs from (mouse lean, typing sway, key-strike rock).
+  private pendantSwing = new Spring(0, 1.35, 0.22);
+  private pendantPrevX: number | null = null;
+
   // Blinking, petting, ear micro-twitch, typing rhythm
   private nextBlinkAt = 2.8;
   private blinkProgress = 0;
@@ -3617,92 +3622,152 @@ export class KuroCatEngine {
     return {
       x: cx,
       y: yB + 5.0 + sag,
-      at: (f: number) => ({ x: cx - hwT + hwT * 2 * f, y: yB + 5.0 + bow(f) }),
+      // f=0.5 has to be the middle of the band as drawn, and the two edges are
+      // not symmetric (hwB > hwT), so map across the real span, not just hwT.
+      at: (f: number) => ({ x: cx - hwT + (hwT + hwB) * f, y: yB + 5.0 + bow(f) }),
     };
   }
 
-  /** Measure the F-clef glyph once and fit it to a target ink height in px. */
+  /**
+   * Fit the F-clef glyph to an exact on-screen ink height and find where to draw
+   * it so the ink is centred on the origin. Canvas metrics for this symbol are
+   * unreliable in Chromium (actualBoundingBoxLeft/Right disagree with what is
+   * actually painted), so the box is measured by rasterising the glyph once into
+   * an offscreen canvas and scanning its alpha channel.
+   */
   private clefCache: { key: string; font: string; dx: number; dy: number } | null = null;
-  private clefBox(
-    ctx: CanvasRenderingContext2D,
-    clef: string,
-    targetH: number,
-  ): { font: string; dx: number; dy: number } {
-    if (this.clefCache && this.clefCache.key === `clef-${targetH}`) return this.clefCache;
+
+  private clefBox(targetH: number): { font: string; dx: number; dy: number } {
+    const key = `clef-ink-${targetH.toFixed(2)}`;
+    if (this.clefCache && this.clefCache.key === key) return this.clefCache;
+
+    const clef = '\u{1D122}';
     const family = '"Segoe UI Symbol", "Cambria Math", "Segoe UI", serif';
-    const probe = 100;
-    ctx.textBaseline = 'alphabetic';
-    ctx.font = `${probe}px ${family}`;
-    const m = ctx.measureText(clef);
-    const ink = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
-    const size = ink > 1 ? (probe * targetH) / ink : probe * 0.8;
-    const font = `${size.toFixed(2)}px ${family}`;
-    ctx.font = font;
-    const m2 = ctx.measureText(clef);
-    // Offset from baseline/advance-centre to the centre of the real ink box.
-    const dy = (m2.actualBoundingBoxAscent - m2.actualBoundingBoxDescent) / 2;
-    const dx = (m2.actualBoundingBoxLeft - m2.actualBoundingBoxRight) / 2;
-    this.clefCache = { key: `clef-${targetH}`, font, dx, dy };
+    const side = 128;
+    const ox = 32;
+    const oy = 108;
+    const c = document.createElement('canvas');
+    c.width = side;
+    c.height = side;
+    const off = c.getContext('2d', { willReadFrequently: true })!;
+
+    const probe = (px: number) => {
+      off.clearRect(0, 0, side, side);
+      off.font = `${px}px ${family}`;
+      off.textAlign = 'left';
+      off.textBaseline = 'alphabetic';
+      off.fillStyle = '#000';
+      off.fillText(clef, ox, oy);
+      const data = off.getImageData(0, 0, side, side).data;
+      let x0 = side;
+      let x1 = -1;
+      let y0 = side;
+      let y1 = -1;
+      for (let y = 0; y < side; y++) {
+        for (let x = 0; x < side; x++) {
+          if (data[(y * side + x) * 4 + 3] > 12) {
+            if (x < x0) x0 = x;
+            if (x > x1) x1 = x;
+            if (y < y0) y0 = y;
+            if (y > y1) y1 = y;
+          }
+        }
+      }
+      return { x0, x1, y0, y1, inkH: y1 - y0 + 1, inkW: x1 - x0 + 1 };
+    };
+
+    let m = probe(100);
+    const px = m.inkH > 0 ? (100 * targetH) / m.inkH : 100 * 0.8;
+    m = probe(px);
+    // Offset from the draw origin to the centre of the painted ink.
+    const dx = -((m.x0 + m.x1 + 1) / 2 - ox);
+    const dy = -((m.y0 + m.y1 + 1) / 2 - oy);
+    this.clefCache = { key, font: `${px.toFixed(2)}px ${family}`, dx, dy };
     return this.clefCache;
   }
 
   /**
-   * Little metal bass-clef charm threaded onto the scarf. Drawn as the Unicode
-   * F-clef glyph filled with a gold gradient and a dark rim, so the shape stays
-   * a real bass clef instead of a hand-guessed squiggle. Sways a touch with the
-   * breathing loop so it reads as hanging, not painted on.
+   * Advance the charm pendulum by one frame and return the angle in radians.
+   * The target leans opposite to how fast the neck is travelling (a charm lags
+   * behind the body), and the spring overshoots a few times so it wobbles back
+   * to rest instead of snapping.
    */
+  private stepPendantSwing(anchorX: number): number {
+    const dt = Math.min(0.05, Math.max(1 / 240, this.lastDt || 1 / 60));
+    const prev = this.pendantPrevX;
+    this.pendantPrevX = anchorX;
+    // Idle micro-sway keeps it alive even when the cat is perfectly still.
+    let target = Math.sin(this.elapsed * 1.7) * 0.03;
+    if (prev !== null) {
+      const vx = (anchorX - prev) / dt; // px per second
+      target += Math.max(-0.32, Math.min(0.32, -vx * 0.0007));
+    }
+    return this.pendantSwing.step(target, dt);
+  }
+
   private drawScarfPendant(
     ctx: CanvasRenderingContext2D,
     anchor: { x: number; y: number },
+    metal: 'gold' | 'black',
+    angle: number,
   ): void {
-    const t = performance.now();
-    const sway = Math.sin(t / 1100) * 0.07 + Math.sin(t / 430) * 0.012;
     ctx.save();
     ctx.translate(anchor.x, anchor.y);
-    ctx.rotate(sway);
+    ctx.rotate(angle);
     ctx.lineJoin = 'round';
 
-    const gold = ctx.createLinearGradient(0, 0, 0, 22);
-    gold.addColorStop(0.0, '#ffeeb4');
-    gold.addColorStop(0.35, '#eec868');
-    gold.addColorStop(0.72, '#c99a3c');
-    gold.addColorStop(1.0, '#a3761f');
-    const rim = 'rgba(104, 74, 20, 0.9)';
+    const isBlack = metal === 'black';
+    const metalGrad = ctx.createLinearGradient(0, 0, 0, 24);
+    if (isBlack) {
+      // Graphite: light enough at the top edge to stay readable on a black coat.
+      metalGrad.addColorStop(0.0, '#7b7f8a');
+      metalGrad.addColorStop(0.32, '#4e5058');
+      metalGrad.addColorStop(0.7, '#2e2f35');
+      metalGrad.addColorStop(1.0, '#191a1e');
+    } else {
+      metalGrad.addColorStop(0.0, '#ffeeb4');
+      metalGrad.addColorStop(0.35, '#eec868');
+      metalGrad.addColorStop(0.72, '#c99a3c');
+      metalGrad.addColorStop(1.0, '#a3761f');
+    }
+    // A pale rim on graphite keeps the silhouette from vanishing into dark fur.
+    const rim = isBlack ? 'rgba(216, 221, 232, 0.62)' : 'rgba(104, 74, 20, 0.9)';
+    const wire = isBlack ? 'rgba(198, 203, 214, 0.8)' : 'rgba(158, 116, 42, 0.9)';
 
-    // Jump ring punched through the knit, plus a short connector link.
-    ctx.strokeStyle = rim;
-    ctx.lineWidth = 3.0;
+    const cy = 17.2;
+    const inkTop = cy - 9;
+
+    // Connector: one hair-thin wire through the knit, not a chunky chain.
+    ctx.strokeStyle = wire;
+    ctx.lineWidth = 0.8;
     ctx.beginPath();
-    ctx.arc(0, 0.9, 2.3, 0, Math.PI * 2);
+    ctx.moveTo(0, 0.4);
+    ctx.lineTo(0, inkTop + 0.6);
     ctx.stroke();
-    ctx.strokeStyle = gold;
-    ctx.lineWidth = 1.6;
+
+    // Tiny eyelet where the wire meets the charm.
     ctx.beginPath();
-    ctx.arc(0, 0.9, 2.3, 0, Math.PI * 2);
+    ctx.arc(0, inkTop + 0.3, 1.15, 0, Math.PI * 2);
+    ctx.strokeStyle = wire;
+    ctx.lineWidth = 0.9;
     ctx.stroke();
-    ctx.fillStyle = rim;
-    ctx.fillRect(-1.0, 3.2, 2.0, 4.2);
-    ctx.fillStyle = gold;
-    ctx.fillRect(-0.45, 3.4, 0.9, 3.8);
 
     // The clef itself: U+1D122 MUSICAL SYMBOL F CLEF. The glyph only fills part
     // of its em box, so it is measured and scaled to an exact on-screen height
     // (and re-centred by its real ink box) instead of trusting the baseline.
     const clef = '\u{1D122}';
-    const cy = 17.2;
-    const box = this.clefBox(ctx, clef, 18);
+    const box = this.clefBox(18);
     ctx.font = box.font;
-    ctx.textAlign = 'center';
+    ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
-    ctx.lineWidth = 1.1;
+    ctx.lineWidth = isBlack ? 1.0 : 1.1;
     ctx.strokeStyle = rim;
     // Soft contact shadow keeps a metal charm from melting into a light coat.
     ctx.save();
-    ctx.shadowColor = 'rgba(40, 28, 8, 0.32)';
+    ctx.shadowColor = isBlack ? 'rgba(10, 10, 14, 0.4)' : 'rgba(40, 28, 8, 0.32)';
     ctx.shadowBlur = 2.2;
     ctx.shadowOffsetY = 0.8;
-    ctx.fillStyle = gold;
+    ctx.fillStyle = metalGrad;
     ctx.fillText(clef, box.dx, cy + box.dy);
     ctx.restore();
     ctx.strokeText(clef, box.dx, cy + box.dy);
@@ -3721,15 +3786,14 @@ export class KuroCatEngine {
     top: { x: number; y: number; hw: number },
     bot: { x: number; y: number; hw: number },
     purrShift: number,
-    underScarf: boolean,
   ): void {
     const col = s.bellCollarColor!;
     const cx = (top.x + bot.x) * 0.5 + purrShift;
     const hw = bot.hw + 2.6;
-    // With a scarf on, the collar slips just below the knit band and tucks under
-    // it; on its own it sits on the neck a touch higher.
+    // The scarf and the collar never share the neck, so this always sits on the
+    // bare neck slice — no tuck-under offset needed.
     const bandH = bot.y - top.y;
-    const y = underScarf ? bot.y + 4.0 : top.y + bandH * 0.66;
+    const y = top.y + bandH * 0.66;
     const sag = 6.4;
     const strapY = (f: number) => y + sag * (1 - (2 * f - 1) ** 2);
 
@@ -4184,28 +4248,22 @@ export class KuroCatEngine {
       ctx.restore();
     }
 
-    // 3.5) Knit ring collar (scarf) — scalloped edges hugging the neck base.
+    // 3.5) Neck accessory — knit scarf or bell collar, never both. resolve()
+    // has already dropped one of them, so these are straight exclusive branches.
     // Drawn after the silhouette but before whiskers/face so whiskers drape
     // over it, exactly like a real collar under the cheek fur.
-    let scarfAnchor: {
-      x: number;
-      y: number;
-      at: (f: number) => { x: number; y: number };
-    } | null = null;
     if (s.scarfColor && scarfTop && scarfBot) {
-      scarfAnchor = this.drawKnitCollar(ctx, s, scarfTop, scarfBot, purrShift);
-    }
+      const anchor = this.drawKnitCollar(ctx, s, scarfTop, scarfBot, purrShift);
 
-    // 3.6) Bell collar: slim strap on the neck, gold bell at the front. When a
-    // scarf is worn the strap slips underneath it instead of fighting for space.
-    if (s.bellCollarColor && scarfTop && scarfBot) {
-      this.drawBellCollar(ctx, s, scarfTop, scarfBot, purrShift, Boolean(scarfAnchor));
-    }
-
-    // 3.7) Bass-clef charm threaded through the scarf. With a bell collar on it
-    // slides to the wearer's left so the two pendants never fight for the centre.
-    if (scarfAnchor && s.scarfPendant) {
-      this.drawScarfPendant(ctx, scarfAnchor.at(s.bellCollarColor ? 0.3 : 0.5));
+      // 3.5.1) Bass-clef charm, threaded through the middle of the front band.
+      // The neck moves while the cat leans at the mouse / types, and a hanging
+      // charm lags behind it — that lag is what this spring simulates.
+      if (s.scarfPendant) {
+        const spot = anchor.at(0.5);
+        this.drawScarfPendant(ctx, spot, s.pendantColor, this.stepPendantSwing(spot.x));
+      }
+    } else if (s.bellCollarColor && scarfTop && scarfBot) {
+      this.drawBellCollar(ctx, s, scarfTop, scarfBot, purrShift);
     }
 
     // 4) Ears, face features & eyes in head-space
