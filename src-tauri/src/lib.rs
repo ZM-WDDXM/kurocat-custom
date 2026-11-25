@@ -437,7 +437,7 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, mut patch: AppSet
     patch
 }
 
-const SIDE_MENU_LOGICAL_W: f64 = 300.0;
+const SIDE_MENU_LOGICAL_W: f64 = 280.0;
 
 /// Computes a non-overlapping physical position `(mx, my)` for the floating menu popover
 /// beside the cat window: prefers LEFT (since the cat defaults to bottom-right), then RIGHT,

@@ -302,9 +302,14 @@ function syncUI(): void {
     settings.headphoneMode === 'auto' || settings.headphoneMode === 'on'
       ? settings.headphoneMode
       : 'off';
+  const hpLabels: Record<string, string> = { off: '关闭', auto: '自动', on: '常戴' };
   document.querySelectorAll<HTMLButtonElement>('[data-headphonemode]').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.headphonemode === headphoneMode);
+    const on = btn.dataset.headphonemode === headphoneMode;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-checked', on ? 'true' : 'false');
   });
+  const hpVal = document.getElementById('headphone-value');
+  if (hpVal) hpVal.textContent = hpLabels[headphoneMode] || '关闭';
 
   const headerEl = document.getElementById('menu-header');
   if (headerEl && activeCat) {
@@ -632,13 +637,20 @@ function wireCatColors(): void {
 
 function wireScarfToggle(): void {
   const DEFAULT_SCARF = '#5b4fa8';
-  document.querySelector('[data-action="toggle-scarf"]')?.addEventListener('click', () => {
-    const cat = getActiveCat();
-    if (!cat) return;
-    const patch = cat.scarfColor ? { scarfColor: null } : { scarfColor: cat.scarfColor || DEFAULT_SCARF };
-    void saveActiveCat(patch as Partial<CatSkinConfig>);
-    void emit('kuro-cat-preview', { id: cat.id, patch });
-    syncCatColorUI();
+  document.querySelectorAll<HTMLButtonElement>('[data-scarfstate]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cat = getActiveCat();
+      if (!cat) return;
+      const wantOn = btn.dataset.scarfstate === 'on';
+      const isOn = Boolean(cat.scarfColor);
+      if (wantOn === isOn) return;
+      const patch = wantOn
+        ? { scarfColor: cat.scarfColor || DEFAULT_SCARF }
+        : { scarfColor: null };
+      void saveActiveCat(patch as Partial<CatSkinConfig>);
+      void emit('kuro-cat-preview', { id: cat.id, patch });
+      syncCatColorUI();
+    });
   });
 }
 
@@ -650,10 +662,16 @@ function syncCatColorUI(): void {
     const v = cat ? (cat[spec.field] as string | undefined) || '' : '';
     swatch.style.background = /^#[0-9a-fA-F]{6}$/.test(v) ? v : '#c8c8c8';
   }
-  const chk = document.getElementById('chk-scarf');
-  if (chk) chk.textContent = cat && cat.scarfColor ? '✓' : '';
+  const scarfOn = Boolean(cat && cat.scarfColor);
+  document.querySelectorAll<HTMLButtonElement>('[data-scarfstate]').forEach((btn) => {
+    const on = (btn.dataset.scarfstate === 'on') === scarfOn;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+  const scarfVal = document.getElementById('scarf-value');
+  if (scarfVal) scarfVal.textContent = scarfOn ? '戴' : '不戴';
   const scarfSwatch = document.getElementById('col-scarf') as HTMLButtonElement | null;
-  if (scarfSwatch) scarfSwatch.disabled = !(cat && cat.scarfColor);
+  if (scarfSwatch) scarfSwatch.disabled = !scarfOn;
   const resetBtn = document.querySelector<HTMLButtonElement>('[data-action="reset-face"]');
   if (resetBtn) {
     const isPreset = Boolean(cat && PRESET_CAT_IDS.has(cat.id));
@@ -805,6 +823,7 @@ async function bootstrap(): Promise<void> {
     console.error('Failed to load menu state:', err);
   }
   syncUI();
+  syncCatColorUI();
   renderVersionLabel();
   switchTab('appearance');
 
