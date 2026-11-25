@@ -3471,7 +3471,7 @@ export class KuroCatEngine {
 
     // Wrap-around curvature: the front arc of a ring seen slightly from above,
     // so the middle of the band dips down while the ends ride up the neck.
-    const sag = Math.min(6.5, Math.max(3.2, (yB - yT) * 0.42 + hwT * 0.05));
+    const sag = Math.min(9.5, Math.max(4.2, (yB - yT) * 0.62 + hwT * 0.07));
     const bow = (f: number) => sag * (1 - (2 * f - 1) ** 2);
 
     ctx.save();

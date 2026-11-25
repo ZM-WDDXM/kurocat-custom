@@ -377,7 +377,38 @@ const picker: {
   field: CatColorField | null;
   swatch: HTMLElement | null;
   hsv: { h: number; s: number; v: number };
-} = { field: null, swatch: null, hsv: { h: 0, s: 0, v: 0 } };
+  mode: 'hsv' | 'rgb' | 'hex';
+} = { field: null, swatch: null, hsv: { h: 0, s: 0, v: 0 }, mode: 'hsv' };
+
+function hsvToRgb(h: number, s: number, v: number): [number, number, number] {
+  const c = v * s;
+  const hp = h / 60;
+  const x = c * (1 - Math.abs((hp % 2) - 1));
+  const m = v - c;
+  const seg = Math.floor(hp) % 6;
+  const table: Array<[number, number, number]> = [
+    [c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x],
+  ];
+  const [r, g, b] = table[seg];
+  return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+}
+
+function rgbToHsv(r: number, g: number, b: number): { h: number; s: number; v: number } {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const d = max - min;
+  let h = 0;
+  if (d > 0) {
+    if (max === rn) h = 60 * (((gn - bn) / d) % 6);
+    else if (max === gn) h = 60 * ((bn - rn) / d + 2);
+    else h = 60 * ((rn - gn) / d + 4);
+  }
+  if (h < 0) h += 360;
+  return { h, s: max === 0 ? 0 : d / max, v: max };
+}
 
 function pickerHex(): string {
   return hsvToHex(picker.hsv.h, picker.hsv.s, picker.hsv.v);
@@ -414,12 +445,33 @@ function drawPickerSv(): void {
   ctx.stroke();
 }
 
+function syncPickerUI(): void {
+  const hex = pickerHex();
+  const hexInput = document.getElementById('color-hex') as HTMLInputElement | null;
+  if (hexInput) hexInput.value = hex;
+  const hue = document.getElementById('color-hue') as HTMLInputElement | null;
+  if (hue) hue.value = String(Math.round(picker.hsv.h));
+  const [r, g, b] = hsvToRgb(picker.hsv.h, picker.hsv.s, picker.hsv.v);
+  for (const [id, v] of [
+    ['rgb-r', r],
+    ['rgb-g', g],
+    ['rgb-b', b],
+  ] as const) {
+    const el = document.getElementById(id) as HTMLInputElement | null;
+    if (el) el.value = String(v);
+    const lab = document.getElementById(`${id}-v`);
+    if (lab) lab.textContent = String(v);
+  }
+  const prev = document.getElementById('color-preview');
+  if (prev) prev.style.background = hex;
+  drawPickerSv();
+}
+
 function applyPickerColor(commit: boolean): void {
   if (!picker.field) return;
   const hex = pickerHex();
   if (picker.swatch) picker.swatch.style.background = hex;
-  const hexInput = document.getElementById('color-hex') as HTMLInputElement | null;
-  if (hexInput) hexInput.value = hex;
+  syncPickerUI();
   const cat = getActiveCat();
   if (cat) {
     void emit('kuro-cat-preview', { id: cat.id, patch: { [picker.field]: hex } });
@@ -437,10 +489,19 @@ function openPicker(spec: { inputId: string; field: CatColorField }, swatch: HTM
   picker.hsv = hexToHsv(/^#[0-9a-fA-F]{6}$/.test(v) ? v : '#c8c8c8');
   const pop = document.getElementById('color-pop');
   if (pop) pop.hidden = false;
-  const hue = document.getElementById('color-hue') as HTMLInputElement | null;
-  if (hue) hue.value = String(Math.round(picker.hsv.h));
-  drawPickerSv();
+  setColorMode(picker.mode);
   applyPickerColor(false);
+}
+
+function setColorMode(mode: 'hsv' | 'rgb' | 'hex'): void {
+  picker.mode = mode;
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-colormode]')) {
+    btn.classList.toggle('active', btn.dataset.colormode === mode);
+  }
+  for (const pane of document.querySelectorAll<HTMLElement>('.color-mode')) {
+    pane.hidden = pane.dataset.mode !== mode;
+  }
+  syncPickerUI();
 }
 
 function closePicker(commit: boolean): void {
@@ -513,6 +574,23 @@ function wireCatColors(): void {
     }
   });
 
+  for (const id of ['rgb-r', 'rgb-g', 'rgb-b'] as const) {
+    const el = document.getElementById(id) as HTMLInputElement | null;
+    if (!el) continue;
+    el.addEventListener('input', () => {
+      const r = Number((document.getElementById('rgb-r') as HTMLInputElement).value);
+      const g = Number((document.getElementById('rgb-g') as HTMLInputElement).value);
+      const b = Number((document.getElementById('rgb-b') as HTMLInputElement).value);
+      picker.hsv = rgbToHsv(r, g, b);
+      applyPickerColor(false);
+    });
+    el.addEventListener('change', () => applyPickerColor(true));
+  }
+
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-colormode]')) {
+    btn.addEventListener('click', () => setColorMode(btn.dataset.colormode as 'hsv' | 'rgb' | 'hex'));
+  }
+
   document.getElementById('color-close')?.addEventListener('click', () => closePicker(true));
 
   document.getElementById('context-menu')?.addEventListener('click', (e) => {
@@ -524,24 +602,16 @@ function wireCatColors(): void {
   });
 }
 
-function wireScarfStyle(): void {
+function wireScarfToggle(): void {
   const DEFAULT_SCARF = '#5b4fa8';
-  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-scarf]')) {
-    btn.addEventListener('click', () => {
-      const cat = getActiveCat();
-      if (!cat) return;
-      const mode = btn.dataset.scarf;
-      if (mode === 'off') {
-        void saveActiveCat({ scarfColor: null });
-        void emit('kuro-cat-preview', { id: cat.id, patch: { scarfColor: null } });
-      } else {
-        const patch = { scarfColor: cat.scarfColor || DEFAULT_SCARF };
-        void saveActiveCat(patch);
-        void emit('kuro-cat-preview', { id: cat.id, patch });
-      }
-      syncCatColorUI();
-    });
-  }
+  document.querySelector('[data-action="toggle-scarf"]')?.addEventListener('click', () => {
+    const cat = getActiveCat();
+    if (!cat) return;
+    const patch = cat.scarfColor ? { scarfColor: null } : { scarfColor: cat.scarfColor || DEFAULT_SCARF };
+    void saveActiveCat(patch as Partial<CatSkinConfig>);
+    void emit('kuro-cat-preview', { id: cat.id, patch });
+    syncCatColorUI();
+  });
 }
 
 function syncCatColorUI(): void {
@@ -552,10 +622,10 @@ function syncCatColorUI(): void {
     const v = cat ? (cat[spec.field] as string | undefined) || '' : '';
     swatch.style.background = /^#[0-9a-fA-F]{6}$/.test(v) ? v : '#c8c8c8';
   }
-  const style = cat && cat.scarfColor ? 'ring' : 'off';
-  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-scarf]')) {
-    btn.classList.toggle('active', btn.dataset.scarf === style);
-  }
+  const chk = document.getElementById('chk-scarf');
+  if (chk) chk.textContent = cat && cat.scarfColor ? '✓' : '';
+  const scarfSwatch = document.getElementById('col-scarf') as HTMLButtonElement | null;
+  if (scarfSwatch) scarfSwatch.disabled = !(cat && cat.scarfColor);
   const resetBtn = document.querySelector<HTMLButtonElement>('[data-action="reset-face"]');
   if (resetBtn) {
     const isPreset = Boolean(cat && PRESET_CAT_IDS.has(cat.id));
@@ -723,7 +793,7 @@ async function bootstrap(): Promise<void> {
 
   wireFaceTuning();
   wireCatColors();
-  wireScarfStyle();
+  wireScarfToggle();
   wireCatSave();
 
   if (scaleSliderEl) {

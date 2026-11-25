@@ -14,7 +14,7 @@
 
       <div class="menu-tabs" role="tablist" aria-label="设置分类">
         <button class="menu-tab-btn active" data-tab="appearance" type="button" role="tab" aria-selected="true">
-          🐱 外观与互动
+          外观与互动
         </button>
         <button class="menu-tab-btn" data-tab="system" type="button" role="tab" aria-selected="false">
           ⚙️ 高级设置
@@ -31,7 +31,7 @@
 
           <div class="menu-scale-row" id="face-tuning-row">
             <div class="scale-header">
-              <span class="menu-scale-label">脸型与耳朵微调</span>
+              <span class="menu-scale-label">脸型</span>
               <button class="scale-value-btn" data-action="reset-face" type="button" title="恢复默认脸型">复位</button>
             </div>
             <div class="tune-grid">
@@ -46,7 +46,7 @@
 
           <div class="menu-scale-row" id="cat-color-row">
             <div class="scale-header">
-              <span class="menu-scale-label">花色自定义</span>
+              <span class="menu-scale-label">颜色</span>
             </div>
             <div class="color-grid" id="color-grid">
               <label class="color-item"><button type="button" class="color-swatch" id="col-fur" data-field="furColor" title="毛色"></button><span>毛色</span></label>
@@ -59,18 +59,30 @@
               <label class="color-item"><button type="button" class="color-swatch" id="col-belly" data-field="bellyBibColor" title="肚皮"></button><span>肚皮</span></label>
               <label class="color-item"><button type="button" class="color-swatch" id="col-scarf" data-field="scarfColor" title="围脖"></button><span>围脖</span></label>
             </div>
-            <div class="scarf-style-row">
-              <span class="menu-scale-label">围脖</span>
-              <div class="kb-pills">
-                <button class="kb-pill" data-scarf="off" type="button">不戴</button>
-                <button class="kb-pill" data-scarf="ring" type="button">环形</button>
-              </div>
-            </div>
+            <button class="menu-item scarf-toggle" data-action="toggle-scarf" type="button">
+              <span>戴围脖</span>
+              <span class="menu-check" id="chk-scarf"></span>
+            </button>
             <div class="color-pop" id="color-pop" hidden>
-              <canvas id="color-sv" width="188" height="118"></canvas>
-              <input type="range" class="scale-slider color-hue" id="color-hue" min="0" max="360" step="1" value="0" />
+              <div class="color-mode-tabs">
+                <button class="kb-pill active" data-colormode="hsv" type="button">色板</button>
+                <button class="kb-pill" data-colormode="rgb" type="button">RGB</button>
+                <button class="kb-pill" data-colormode="hex" type="button">HEX</button>
+              </div>
+              <div class="color-mode" data-mode="hsv">
+                <canvas id="color-sv" width="216" height="104"></canvas>
+                <input type="range" class="scale-slider color-hue" id="color-hue" min="0" max="360" step="1" value="0" />
+              </div>
+              <div class="color-mode" data-mode="rgb" hidden>
+                <label class="rgb-row"><span class="rgb-ch" style="color:#ff6b6b">R</span><input type="range" class="scale-slider rgb-slider" id="rgb-r" min="0" max="255" step="1" value="0" /><b id="rgb-r-v">0</b></label>
+                <label class="rgb-row"><span class="rgb-ch" style="color:#7ee08a">G</span><input type="range" class="scale-slider rgb-slider" id="rgb-g" min="0" max="255" step="1" value="0" /><b id="rgb-g-v">0</b></label>
+                <label class="rgb-row"><span class="rgb-ch" style="color:#6ba8ff">B</span><input type="range" class="scale-slider rgb-slider" id="rgb-b" min="0" max="255" step="1" value="0" /><b id="rgb-b-v">0</b></label>
+              </div>
+              <div class="color-mode" data-mode="hex" hidden>
+                <input type="text" class="color-hex" id="color-hex" maxlength="7" spellcheck="false" placeholder="#5b4fa8" />
+              </div>
               <div class="color-pop-row">
-                <input type="text" class="color-hex" id="color-hex" maxlength="7" spellcheck="false" />
+                <span class="color-preview" id="color-preview"></span>
                 <button type="button" class="kb-pill" id="color-close">完成</button>
               </div>
             </div>

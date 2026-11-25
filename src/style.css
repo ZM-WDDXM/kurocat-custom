@@ -260,10 +260,10 @@ html.win7-ulw-mode .tail-picker-bar {
    never spill out and cover the pet cat. */
 .color-pop {
   position: absolute;
-  left: 0;
+  left: 5px; /* anchored hard-left: farthest from the pet sitting right of the window */
   bottom: -6px; /* opens upward from the swatch grid so it never clips at the window bottom */
   z-index: 40;
-  width: 204px;
+  width: 236px;
   padding: 8px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 10px;
@@ -325,6 +325,68 @@ html.win7-ulw-mode .tail-picker-bar {
   color: #e8ecf2;
   font-size: 11px;
   font-family: monospace;
+}
+
+.color-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin-bottom: 7px;
+}
+
+.color-mode-tabs .kb-pill {
+  font-size: 10.5px;
+  padding: 3.5px 2px;
+}
+
+.color-mode[data-mode='hex'] .color-hex {
+  width: 100%;
+}
+
+.rgb-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2.5px 0;
+}
+
+.rgb-row .rgb-ch {
+  flex: none;
+  width: 12px;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.rgb-row input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  height: 10px;
+}
+
+.rgb-row b {
+  flex: none;
+  width: 28px;
+  text-align: right;
+  font-size: 10.5px;
+  color: rgba(232, 236, 242, 0.8);
+  font-family: monospace;
+}
+
+.color-preview {
+  flex: 1;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.color-swatch:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.scarf-toggle {
+  margin-top: 6px;
 }
 
 .cat-save-row {
@@ -474,18 +536,6 @@ html.win7-ulw-mode .tail-picker-bar {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 5px;
-}
-
-.scarf-style-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 6px;
-}
-
-.scarf-style-row .kb-pills {
-  flex: 1;
-  grid-template-columns: repeat(3, 1fr);
 }
 
 .kb-pill {
