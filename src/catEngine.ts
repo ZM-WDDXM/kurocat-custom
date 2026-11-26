@@ -1972,9 +1972,14 @@ export class KuroCatEngine {
     this.squintAmount += (wantSquint - this.squintAmount) * (1 - Math.exp(-12 * dt));
     const wantPrivacy = this.privacyMode ? 1 : 0;
     this.privacyClose += (wantPrivacy - this.privacyClose) * (1 - Math.exp(-14 * dt));
-    catAudio.setPurrIntensity(
-      !this.privacyMode && this.squintAmount > 0.25 ? this.squintAmount : 0,
-    );
+    // Petting purr, plus a nap purr at exactly half the petting level once the cat
+    // has actually dozed off on its own. The nap term fades in across
+    // sleepAmount 0.35 -> 0.85 so the purr never pops on at the first drowsy blink,
+    // and it stays below the petting purr so a stroke still reads as "louder".
+    const petPurr = !this.privacyMode && this.squintAmount > 0.25 ? this.squintAmount : 0;
+    const napT = Math.min(1, Math.max(0, (this.sleepAmount - 0.35) / 0.5));
+    const napPurr = this.privacyMode ? 0 : napT * napT * (3 - 2 * napT) * 0.5;
+    catAudio.setPurrIntensity(Math.max(petPurr, napPurr));
 
     // Dynamic ear spring (5.2Hz, damping 0.36): perks up when curious/excited, flattens into airplane ears when cross!
     const earTarget =
