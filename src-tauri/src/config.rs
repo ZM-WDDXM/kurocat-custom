@@ -240,13 +240,18 @@ pub fn clamp_face_tuning(s: &mut AppSettings) {
     s.ear_angle = s.ear_angle.clamp(-10.0, 10.0);
 }
 
+/// Must stay in sync with `identifier` in tauri.conf.json: the NSIS uninstaller deletes
+/// `%APPDATA%\<identifier>` and `%LOCALAPPDATA%\<identifier>` when the user ticks
+/// "delete app data", so the data directory has to be named after the identifier.
+pub const APP_IDENTIFIER: &str = "com.kurocat.pet";
+
 pub fn app_data_dir() -> PathBuf {
     #[cfg(windows)]
     {
         let base = std::env::var("APPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(|_| PathBuf::from("."));
-        base.join("kuro-cat-pet")
+        base.join(APP_IDENTIFIER)
     }
     #[cfg(target_os = "macos")]
     {
@@ -255,14 +260,14 @@ pub fn app_data_dir() -> PathBuf {
             .unwrap_or_else(|_| PathBuf::from("."));
         home.join("Library")
             .join("Application Support")
-            .join("kuro-cat-pet")
+            .join(APP_IDENTIFIER)
     }
     #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         let home = std::env::var("HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|_| PathBuf::from("."));
-        home.join(".config").join("kuro-cat-pet")
+        home.join(".config").join(APP_IDENTIFIER)
     }
 }
 
