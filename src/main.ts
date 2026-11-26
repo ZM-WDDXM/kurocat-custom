@@ -850,6 +850,10 @@ async function bootstrap(): Promise<void> {
   };
   canvas.addEventListener('contextmenu', handleCanvasContextMenu);
 
+  // Anything outside the canvas (key bubbles, overlays) would otherwise pop the
+  // webview's own browser menu — same noise the settings panel had.
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
+
   // Side menu window auto-closes on its own focus loss; do NOT close on main blur (clicking the menu blurs main!)
   window.addEventListener('keydown', (e) => {
     if (tailPickerOpen) {

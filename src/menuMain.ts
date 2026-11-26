@@ -105,6 +105,12 @@ const scaleValueEl = document.getElementById('scale-value') as HTMLButtonElement
 const tailModeBadgeEl = document.getElementById('tail-mode-badge') as HTMLSpanElement;
 const tailKeysCountEl = document.getElementById('tail-keys-count') as HTMLSpanElement;
 const btnObsHideEl = document.getElementById('btn-obs-hide') as HTMLButtonElement;
+const deleteCatBtnEl = document.getElementById('btn-delete-cat') as HTMLButtonElement | null;
+
+// The settings panel is a plain webview page, so a right-click pops WebView2's
+// built-in menu (返回 / 刷新 / 另存为 / 打印) — 刷新 even reloads the panel and
+// drops every bit of live state. There is nothing in here worth a browser menu.
+document.addEventListener('contextmenu', (event) => event.preventDefault());
 
 function switchTab(nextTab: MenuTabId): void {
   activeTab = nextTab;
@@ -224,6 +230,74 @@ function updateScaleSliderVisual(scaleVal: number): void {
   }
 }
 
+// ---------- Cattery: deleting MCP-made cats ----------
+
+// The seven shipped cats, snapshotted once at load. Anything else in the rail
+// came in through MCP (upsert_cat), so it is the only thing 删除 may remove.
+const PRESET_CAT_IDS = new Set(FALLBACK_CATS.map((c) => c.id));
+const DELETE_ARM_MS = 3000;
+
+let deleteArmedId: string | null = null;
+let deleteArmTimer: number | null = null;
+
+function resetDeleteArm(): void {
+  deleteArmedId = null;
+  if (deleteArmTimer !== null) {
+    window.clearTimeout(deleteArmTimer);
+    deleteArmTimer = null;
+  }
+  if (deleteCatBtnEl) {
+    deleteCatBtnEl.textContent = '删除';
+    deleteCatBtnEl.classList.remove('is-armed');
+  }
+}
+
+function syncDeleteButton(): void {
+  if (!deleteCatBtnEl) return;
+  const cat = catList.find((c) => c.id === settings.catBreed) ?? catList[0] ?? null;
+  const removable = Boolean(cat && !PRESET_CAT_IDS.has(cat.id));
+  deleteCatBtnEl.disabled = !removable;
+  deleteCatBtnEl.title = removable
+    ? `删除「${cat?.name || cat?.id}」，这只猫是用 MCP 添加的`
+    : '内置的 7 只猫不能删除';
+  // Switching cats (or the rail reloading) drops a half-armed confirmation.
+  if (deleteArmedId && deleteArmedId !== cat?.id) resetDeleteArm();
+}
+
+/** Two taps: the first arms the button for a few seconds, the second deletes. */
+async function requestDeleteActiveCat(): Promise<void> {
+  const cat = catList.find((c) => c.id === settings.catBreed) ?? catList[0] ?? null;
+  if (!cat || PRESET_CAT_IDS.has(cat.id)) return;
+  if (deleteArmedId !== cat.id) {
+    deleteArmedId = cat.id;
+    if (deleteCatBtnEl) {
+      deleteCatBtnEl.textContent = '确认删除';
+      deleteCatBtnEl.classList.add('is-armed');
+    }
+    if (deleteArmTimer !== null) window.clearTimeout(deleteArmTimer);
+    deleteArmTimer = window.setTimeout(resetDeleteArm, DELETE_ARM_MS);
+    return;
+  }
+  resetDeleteArm();
+  try {
+    const removed = await invoke<boolean>('delete_cat', { id: cat.id });
+    if (removed) {
+      // Don't wait on the kuro-cats event: re-read so the rail, the header and
+      // the 删除 button are all consistent even if the broadcast is missed.
+      const [cats, fresh] = await Promise.all([
+        invoke<CatSkinConfig[]>('get_cats'),
+        invoke<AppSettings>('get_settings'),
+      ]);
+      if (Array.isArray(cats) && cats.length > 0) catList = cats;
+      if (fresh) settings = fresh;
+      syncUI();
+      syncCatColorUI();
+    }
+  } catch (err) {
+    console.error('Failed to delete cat:', err);
+  }
+}
+
 function renderBreedPills(): void {
   if (!breedPillsEl) return;
   breedPillsEl.innerHTML = '';
@@ -296,6 +370,7 @@ function syncUI(): void {
 
   const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
   renderBreedPills();
+  syncDeleteButton();
 
   const headphoneMode =
     settings.headphoneMode === 'auto' || settings.headphoneMode === 'on'
@@ -1041,6 +1116,9 @@ async function bootstrap(): Promise<void> {
         break;
       case 'reset-accessories':
         resetAccessories();
+        break;
+      case 'delete-cat':
+        void requestDeleteActiveCat();
         break;
       case 'copy-mcp':
         void copyMcpConfig();

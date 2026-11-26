@@ -27,7 +27,18 @@
         <!-- Tab 1: Appearance & Interaction -->
         <div class="tab-panel" data-tab-panel="appearance">
           <div class="menu-scale-row" id="cat-rail-row">
-            <span class="menu-scale-label">猫舍</span>
+            <div class="cat-rail-head">
+              <span class="menu-scale-label">猫舍</span>
+              <button
+                class="acc-reset-btn cat-del-btn"
+                id="btn-delete-cat"
+                data-action="delete-cat"
+                type="button"
+                disabled
+              >
+                删除
+              </button>
+            </div>
             <div class="cat-rail" id="breed-pills"></div>
           </div>
 

@@ -266,7 +266,9 @@ html.win7-ulw-mode .tail-picker-bar {
 }
 
 /* Accessory card: one fixed row per accessory (toggle or mode pills). */
-.accessory-header {
+/* A section heading with a trailing action button: 猫舍's 删除, 配饰's 复位. */
+.accessory-header,
+.cat-rail-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -288,6 +290,22 @@ html.win7-ulw-mode .tail-picker-bar {
 .acc-reset-btn:hover {
   background: var(--accent);
   color: var(--on-accent);
+}
+
+/* Greys out instead of hiding: the button staying put keeps the heading row
+   from jumping when you switch between a preset and an MCP-made cat. */
+.acc-reset-btn:disabled,
+.acc-reset-btn:disabled:hover {
+  background: var(--bg-groove);
+  color: var(--text-mute);
+  cursor: default;
+}
+
+/* First click arms the delete; a second click within a few seconds commits. */
+.cat-del-btn.is-armed,
+.cat-del-btn.is-armed:hover {
+  background: var(--danger);
+  color: #fff;
 }
 
 .accessory-card {

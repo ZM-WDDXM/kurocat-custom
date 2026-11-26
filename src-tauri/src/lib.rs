@@ -309,6 +309,18 @@ fn save_cat(app: AppHandle, cat: CatSkinConfig) -> Result<CatSkinConfig, String>
 fn delete_cat(app: AppHandle, id: String) -> Result<bool, String> {
     let ok = delete_custom_cat(&id)?;
     if ok {
+        // Removing the cat that is currently on screen would leave `catBreed`
+        // pointing at an id that no longer exists (MCP's delete_cat already
+        // guards this; the panel's 删除 goes through here). Drop back to the
+        // default preset and take its face tuning with it, before the UI reloads.
+        let clean_id = sanitize_cat_id(&id);
+        let mut s = load_settings();
+        if s.cat_breed == clean_id {
+            s.cat_breed = cats::DEFAULT_CAT_ID.to_string();
+            apply_cat_face_tuning(&mut s);
+            clamp_face_tuning(&mut s);
+            save_settings(&s);
+        }
         reload_and_emit_all(&app);
     }
     Ok(ok)
