@@ -3958,7 +3958,14 @@ export class KuroCatEngine {
     const tune = this.faceTuning;
     for (const slice of CUSTOM_BODY_SLICES) {
       const sp = this.spinePoint(slice.t, breath);
-      const widen = slice.t > 0.45 ? bellySwell : 1;
+      // Belly swell (sleep breathing, typing hunch) fades in over 0.40 -> 0.58
+      // instead of switching on at a hard 0.45 boundary. A binary cut there left a
+      // near-horizontal ledge at the neck->shoulder junction that was very visible
+      // while asleep, because the slice table is already climbing again at 0.45 and
+      // the extra width landed all at once. Identical to 1 whenever bellySwell is 1,
+      // so awake poses are untouched.
+      const swellT = Math.min(1, Math.max(0, (slice.t - 0.4) / 0.18));
+      const widen = 1 + (bellySwell - 1) * (swellT * swellT * (3 - 2 * swellT));
       // Above the widest point the side is one Hermite arc (see HEAD_ARC_*), which
       // replaces both the flat table and the old TEMPLE_ROUND Gaussian patch.
       let hw =
