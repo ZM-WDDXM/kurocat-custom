@@ -395,7 +395,7 @@ fn get_mcp_config(state: State<'_, AppState>) -> String {
 
 /// When the active cat changes, its saved face tuning (or the defaults) becomes the
 /// live global tuning, so switching cats swaps the entire look in one click.
-fn apply_cat_face_tuning(patch: &mut AppSettings) {
+pub(crate) fn apply_cat_face_tuning(patch: &mut AppSettings) {
     if let Some(cat) = all_cats().iter().find(|c| c.id == patch.cat_breed) {
         let ft = cat.face_tuning.clone().unwrap_or_default();
         patch.face_width = ft.face_width;
@@ -405,6 +405,10 @@ fn apply_cat_face_tuning(patch: &mut AppSettings) {
         patch.ear_spread = ft.ear_spread;
         patch.ear_scale = ft.ear_scale;
         patch.ear_angle = ft.ear_angle;
+        // A cat's saved snapshot is user/agent input, so it is clamped here too:
+        // otherwise an out-of-range value survives until the next launch and the
+        // cat silently changes shape after a restart.
+        clamp_face_tuning(patch);
     }
 }
 
@@ -415,7 +419,7 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, mut patch: AppSet
     patch.cat_breed = if cat_exists(&clean_breed) {
         clean_breed
     } else {
-        "black".to_string()
+        cats::DEFAULT_CAT_ID.to_string()
     };
     if patch.mcp_port == 0 {
         patch.mcp_port = 27420;
@@ -490,6 +494,11 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, mut patch: AppSet
                 patch.y = s.y;
             }
         }
+        // Server-owned migration marker. The web client round-trips the whole
+        // settings object, and a build from before this field existed omits it —
+        // which would deserialize as 0 and re-run the one-time cat cleanup on
+        // every launch. Restore it from memory, same as the display fields above.
+        patch.cats_generation = s.cats_generation;
         *s = patch.clone();
         save_settings(&s);
     }
@@ -1048,7 +1057,7 @@ pub fn apply_breed_and_save(app: &AppHandle, breed: &str) {
     let normalized = if cat_exists(&clean) {
         clean
     } else {
-        "black".to_string()
+        cats::DEFAULT_CAT_ID.to_string()
     };
     let state = app.state::<AppState>();
     let updated = {
@@ -1057,6 +1066,7 @@ pub fn apply_breed_and_save(app: &AppHandle, breed: &str) {
         s.cat_breed = normalized;
         if switched {
             apply_cat_face_tuning(&mut s);
+            clamp_face_tuning(&mut s);
         }
         save_settings(&s);
         s.clone()
@@ -2343,6 +2353,11 @@ pub fn run() {
     {
         linux_configure_display_env();
     }
+
+    // One-time storage migration for the rebuilt cat roster. It has to run
+    // before `load_settings()`: the tray menu is built once from that snapshot,
+    // so a later cleanup would leave the old roster in the native menu forever.
+    let _ = cats::migrate_in(&config::app_data_dir());
 
     let mut initial_settings = load_settings();
     // Respect persisted `clickThroughLocked` across restarts (Issue #41).

@@ -265,76 +265,6 @@ html.win7-ulw-mode .tail-picker-bar {
   gap: 5px 4px;
 }
 
-/* ---------- "My cat" side panel (left of the main panel; window grows to 536px) ---------- */
-
-body.menu-window-body {
-  position: relative;
-}
-
-body.my-cat-open .floating-side-menu {
-  width: 280px;
-  /* Keep the main panel exactly as tall as before: the side panel is what
-     grows the window, not this one. (Was calc(100% - 16px), which made the
-     whole menu jump 16px shorter when the panel opened.) */
-  height: 100%;
-  margin: 0 0 0 auto;
-  flex: none;
-}
-
-.my-cat-panel {
-  position: absolute;
-  left: 8px;
-  /* Content-sized: only as tall as its own cards, capped by the window.
-     Top-aligned with the main panel so the two headers sit on one line. */
-  top: 0;
-  width: 240px;
-  max-height: 100%;
-  display: flex;
-  flex-direction: column;
-  border-radius: 13px;
-  background: var(--bg-panel);
-  border: 1px solid var(--line-strong);
-  padding: 7px;
-  overflow: hidden;
-  z-index: 10;
-}
-
-.my-cat-panel[hidden] {
-  display: none;
-}
-
-.my-cat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 2px 4px 6px;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 6px;
-}
-
-.my-cat-head-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.my-cat-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-}
-
-.my-cat-toggle .menu-hint {
-  color: var(--accent-deep);
-}
-
-.color-grid-col {
-  width: 100%;
-  margin-right: 0;
-}
-
 /* Accessory card: one fixed row per accessory (toggle or mode pills). */
 .accessory-card {
   background: var(--bg-inset);
@@ -348,6 +278,13 @@ body.my-cat-open .floating-side-menu {
   align-items: center;
   gap: 8px;
   padding: 7px 0;
+}
+
+/* Scarf / collar colour swatch: pinned to the right edge of its accessory row
+   so the toggle dots keep their place. Disabled (dimmed) until the accessory
+   is actually worn. */
+.accessory-row .acc-color {
+  margin-left: auto;
 }
 
 .accessory-row + .accessory-row {
@@ -508,19 +445,14 @@ body.my-cat-open .floating-side-menu {
   white-space: nowrap;
 }
 
-#cat-color-row {
-  position: relative;
-}
-
 .scale-value-btn:disabled {
   opacity: 0.35;
   cursor: not-allowed;
 }
 
 /* Colour picker: a window-level fixed overlay anchored to the bottom-left of
-   the menu, matching the my-cat panel's left edge. Being fixed means the
-   panel's own overflow can never clip it, and it can sit lower than the panel's
-   bottom edge — which is what moves it down without shrinking the panel. */
+   the 280px menu window. Fixed positioning keeps it clear of the scrolling tab
+   body, so it is never clipped by the menu's overflow. */
 .color-pop {
   position: fixed;
   left: 8px;
@@ -651,75 +583,6 @@ body.my-cat-open .floating-side-menu {
 .color-swatch:disabled {
   opacity: 0.35;
   cursor: default;
-}
-
-.scarf-toggle {
-  margin-top: 6px;
-}
-
-.cat-save-row {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  width: 100%;
-  margin-top: 8px;
-}
-
-.cat-name-input {
-  flex: 1;
-  min-width: 0;
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: 7px;
-  background: var(--bg-inset);
-  color: var(--text-hi);
-  font-size: 11px;
-}
-
-.cat-name-input::placeholder {
-  color: rgba(90, 70, 50, 0.4);
-}
-
-.tune-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 7px 12px;
-  margin-top: 7px;
-}
-
-.tune-item {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  font-size: 10.5px;
-  color: var(--text-mid);
-  cursor: pointer;
-}
-
-/* A bare range input keeps a ~129px intrinsic width, which would blow up the
-   two-column grid inside the 266px menu popover. Force it to the column width. */
-.tune-item > input.scale-slider {
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.tune-item > span {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.tune-item b {
-  color: var(--accent-deep);
-  font-weight: 700;
-  font-size: 10px;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
 }
 
 .scale-header {

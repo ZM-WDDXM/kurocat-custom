@@ -2,9 +2,7 @@ import './style.css';
 import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import {
-  DEFAULT_FACE_TUNING,
   DEFAULT_TAIL_KEY_IDS,
-  type FaceTuning,
   type KeyboardOrientation,
   type TailKeyMode,
 } from './catEngine';
@@ -62,7 +60,7 @@ let settings: AppSettings = {
   showKeyBubbles: true,
   soundEnabled: true,
   autostart: false,
-  catBreed: 'black',
+  catBreed: FALLBACK_CATS[0].id,
   mcpEnabled: true,
   mcpPort: 27420,
   keyboardLayout: '65',
@@ -110,11 +108,6 @@ const btnObsHideEl = document.getElementById('btn-obs-hide') as HTMLButtonElemen
 
 function switchTab(nextTab: MenuTabId): void {
   activeTab = nextTab;
-  if (nextTab !== 'appearance' && myCatOpen) {
-    // Must go through the backend so the window shrinks back to 280px; skipping the
-    // invoke here left the 536px window with a 280px right-aligned panel.
-    setMyCatPanel(false);
-  }
   document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((btn) => {
     const isActive = btn.dataset.tab === activeTab;
     btn.classList.toggle('active', isActive);
@@ -131,41 +124,6 @@ function switchTab(nextTab: MenuTabId): void {
 function renderVersionLabel(): void {
   const el = document.getElementById('footer-version');
   if (el) el.textContent = `v${appVersion}`;
-}
-
-// ---------- "My cat" expandable side panel ----------
-
-let myCatOpen = false;
-
-function applyMyCatUi(open: boolean): void {
-  myCatOpen = open;
-  document.body.classList.toggle('my-cat-open', open);
-  const panel = document.getElementById('my-cat-panel');
-  if (panel) panel.hidden = !open;
-  const hint = document.getElementById('my-cat-hint');
-  if (hint) hint.textContent = open ? '‹ 收起' : '展开 ›';
-  const btn = document.getElementById('btn-my-cat');
-  if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-  if (!open) {
-    closePicker(false);
-  }
-}
-
-function setMyCatPanel(open: boolean, remote = false): void {
-  applyMyCatUi(open);
-  if (!remote) {
-    void invoke('set_menu_expanded', { expanded: open }).catch(() => {});
-  }
-}
-
-function wireMyCatPanel(): void {
-  document.getElementById('btn-my-cat')?.addEventListener('click', () => setMyCatPanel(!myCatOpen));
-  document.getElementById('btn-my-cat-close')?.addEventListener('click', () => setMyCatPanel(false));
-  void listen<boolean>('kuro-menu-expanded', (ev) => {
-    if (ev.payload !== myCatOpen) {
-      applyMyCatUi(ev.payload);
-    }
-  });
 }
 
 function closeMenu(): void {
@@ -266,82 +224,6 @@ function updateScaleSliderVisual(scaleVal: number): void {
   }
 }
 
-const FACE_TUNE_SPECS: Array<{ key: keyof FaceTuning; inputId: string; valueId: string; factor: number }> = [
-  { key: 'faceWidth', inputId: 'tune-face-width', valueId: 'tune-face-width-v', factor: 100 },
-  { key: 'cheekFull', inputId: 'tune-cheek', valueId: 'tune-cheek-v', factor: 100 },
-  { key: 'crownLift', inputId: 'tune-crown', valueId: 'tune-crown-v', factor: 1 },
-  { key: 'earLift', inputId: 'tune-ear-lift', valueId: 'tune-ear-lift-v', factor: 1 },
-  { key: 'earSpread', inputId: 'tune-ear-spread', valueId: 'tune-ear-spread-v', factor: 1 },
-  { key: 'earScale', inputId: 'tune-ear-scale', valueId: 'tune-ear-scale-v', factor: 100 },
-];
-
-function faceTuningFromSettings(s: AppSettings): FaceTuning {
-  return {
-    faceWidth: s.faceWidth ?? DEFAULT_FACE_TUNING.faceWidth,
-    cheekFull: s.cheekFull ?? DEFAULT_FACE_TUNING.cheekFull,
-    crownLift: s.crownLift ?? DEFAULT_FACE_TUNING.crownLift,
-    earLift: s.earLift ?? DEFAULT_FACE_TUNING.earLift,
-    earSpread: s.earSpread ?? DEFAULT_FACE_TUNING.earSpread,
-    earScale: s.earScale ?? DEFAULT_FACE_TUNING.earScale,
-    earAngle: s.earAngle ?? DEFAULT_FACE_TUNING.earAngle,
-  };
-}
-
-function setTuneSliderVisual(input: HTMLInputElement, out: HTMLElement | null, raw: number, factor: number): void {
-  input.value = String(raw);
-  const min = Number(input.min);
-  const max = Number(input.max);
-  const pct = ((raw - min) / (max - min)) * 100;
-  input.style.setProperty('--pct', `${pct.toFixed(1)}%`);
-  if (out) out.textContent = factor === 100 ? `${Math.round(raw)}%` : raw > 0 ? `+${raw.toFixed(1)}` : raw.toFixed(1);
-}
-
-function syncTuningUI(t: FaceTuning): void {
-  for (const spec of FACE_TUNE_SPECS) {
-    const input = document.getElementById(spec.inputId) as HTMLInputElement | null;
-    if (!input) continue;
-    setTuneSliderVisual(input, document.getElementById(spec.valueId), t[spec.key] * spec.factor, spec.factor);
-  }
-}
-
-function tuneFromSlider(key: keyof FaceTuning, factor: number, input: HTMLInputElement): FaceTuning {
-  return { [key]: Number(input.value) / factor } as unknown as FaceTuning;
-}
-
-function wireFaceTuning(): void {
-  for (const spec of FACE_TUNE_SPECS) {
-    const input = document.getElementById(spec.inputId) as HTMLInputElement | null;
-    if (!input) continue;
-    input.addEventListener('input', () => {
-      const patch = tuneFromSlider(spec.key, spec.factor, input);
-      const raw = Number(input.value);
-      setTuneSliderVisual(input, document.getElementById(spec.valueId), raw, spec.factor);
-      void emit('kuro-face-preview', patch);
-    });
-    input.addEventListener('change', () => {
-      const tunePatch = tuneFromSlider(spec.key, spec.factor, input);
-      void (async () => {
-        await applySettingsPatch(tunePatch as unknown as Partial<AppSettings>);
-        const cat = getActiveCat();
-        if (cat) {
-          await invoke('save_cat', { cat: { ...cat, faceTuning: faceTuningFromSettings(settings) } });
-        }
-      })();
-    });
-    // Double-click the numeric readout to reset just this one slider.
-    const out = document.getElementById(spec.valueId);
-    if (out) {
-      out.title = '双击复位这一项';
-      out.addEventListener('dblclick', () => {
-        const def = (DEFAULT_FACE_TUNING[spec.key] ?? 0) * spec.factor;
-        input.value = String(def);
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-    }
-  }
-}
-
 function renderBreedPills(): void {
   if (!breedPillsEl) return;
   breedPillsEl.innerHTML = '';
@@ -415,8 +297,6 @@ function syncUI(): void {
   const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
   renderBreedPills();
 
-  syncTuningUI(faceTuningFromSettings(settings));
-
   const headphoneMode =
     settings.headphoneMode === 'auto' || settings.headphoneMode === 'on'
       ? settings.headphoneMode
@@ -437,42 +317,18 @@ function syncUI(): void {
 
 
 // ---------- Cat colour customisation & named save ----------
-type CatColorField =
-  | 'furColor'
-  | 'earOuterColor'
-  | 'earInnerColor'
-  | 'earTipColor'
-  | 'eyeColorTop'
-  | 'accentColor'
-  | 'rmbColor'
-  | 'bellyBibColor'
-  | 'scarfColor'
-  | 'bellCollarColor'
-  | 'tailColor'
-  | 'bubbleColor';
+// The only two colours still editable from the desktop UI: both swatches live
+// inside the 配饰 rows now. Everything else is set through MCP upsert_cat.
+type CatColorField = 'scarfColor' | 'bellCollarColor';
 
 // Factory colours used the first time an accessory is switched on.
 const DEFAULT_SCARF = '#5b4fa8';
 const DEFAULT_COLLAR = '#d0574f';
 
 const COLOR_SPECS: Array<{ inputId: string; field: CatColorField }> = [
-  { inputId: 'col-fur', field: 'furColor' },
-  { inputId: 'col-ear-outer', field: 'earOuterColor' },
-  { inputId: 'col-ear-inner', field: 'earInnerColor' },
-  { inputId: 'col-ear-tip', field: 'earTipColor' },
-  { inputId: 'col-eye', field: 'eyeColorTop' },
-  { inputId: 'col-tail', field: 'tailColor' },
-  { inputId: 'col-belly', field: 'bellyBibColor' },
   { inputId: 'col-scarf', field: 'scarfColor' },
   { inputId: 'col-collar', field: 'bellCollarColor' },
-  { inputId: 'col-accent', field: 'accentColor' },
-  { inputId: 'col-rmb', field: 'rmbColor' },
-  { inputId: 'col-bubble', field: 'bubbleColor' },
 ];
-
-// Preset cats can be fully reset (colours + tuning snap back to factory look);
-// user-saved custom cats have no factory look, so reset stays disabled for them.
-const PRESET_CAT_IDS = new Set(['black', 'ragdoll', 'orange-tabby', 'calico', 'tuxedo', 'siamese', 'xiaopaofu']);
 
 function getActiveCat(): CatSkinConfig | null {
   return catList.find((c) => c.id === settings.catBreed) ?? catList[0] ?? null;
@@ -832,50 +688,9 @@ function syncCatColorUI(): void {
   });
   const collarSwatch = document.getElementById('col-collar') as HTMLButtonElement | null;
   if (collarSwatch) collarSwatch.disabled = !collarOn;
-  const delBtn = document.getElementById('btn-delete-cat') as HTMLButtonElement | null;
-  if (delBtn) {
-    const isCustom = Boolean(cat && !PRESET_CAT_IDS.has(cat.id));
-    delBtn.disabled = !isCustom;
-    delBtn.title = isCustom ? '删除这只自定义猫' : '内置预设猫不可删除，可切换或复位';
-  }
-  const resetBtn = document.querySelector<HTMLButtonElement>('[data-action="reset-face"]');
-  if (resetBtn) {
-    const isPreset = Boolean(cat && PRESET_CAT_IDS.has(cat.id));
-    resetBtn.disabled = !isPreset;
-    resetBtn.title = isPreset
-      ? '恢复这只猫的出厂样子：脸型、全部颜色、花纹、围脖'
-      : '自定义猫没有出厂外观，复位不可用（可删除后重新挑选预设）';
-  }
   if (picker.field) {
     drawPickerSv();
   }
-}
-
-function wireCatSave(): void {
-  const nameInput = document.getElementById('cat-name-input') as HTMLInputElement | null;
-  document.getElementById('btn-save-cat')?.addEventListener('click', () => {
-    const cat = getActiveCat();
-    if (!cat) return;
-    const rawName = (nameInput?.value ?? '').trim() || `${cat.name}·副本`;
-    const id =
-      rawName
-        .toLowerCase()
-        .replace(/[^a-z0-9_-]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 36) || `custom-${Date.now().toString(36)}`;
-    const clone: CatSkinConfig = { ...cat, id, name: rawName, faceTuning: faceTuningFromSettings(settings) };
-    void (async () => {
-      await invoke('save_cat', { cat: clone });
-      await applySettingsPatch({ catBreed: id });
-      if (nameInput) nameInput.value = '';
-    })();
-  });
-  document.getElementById('btn-delete-cat')?.addEventListener('click', () => {
-    void (async () => {
-      await invoke('delete_cat', { id: settings.catBreed });
-      await applySettingsPatch({ catBreed: 'black' });
-    })();
-  });
 }
 
 async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
@@ -1004,11 +819,8 @@ async function bootstrap(): Promise<void> {
     if (e.key === 'Escape') closeMenu();
   });
 
-  wireFaceTuning();
   wireCatColors();
   wireScarfToggle();
-  wireMyCatPanel();
-  wireCatSave();
   wireSystemExtras();
   void refreshSystemExtras();
 
@@ -1126,26 +938,6 @@ async function bootstrap(): Promise<void> {
     }
 
     switch (target.dataset.action) {
-      case 'reset-face': {
-        // Preset cats: wipe the saved override so face shape, every colour, the
-        // pattern and accessories all fall back to the factory look. Then pull the
-        // fresh list explicitly instead of trusting the kuro-cats broadcast order.
-        // Custom cats: button is disabled in syncCatColorUI, this is a guard.
-        const cat = getActiveCat();
-        if (!cat || !PRESET_CAT_IDS.has(cat.id)) break;
-        void (async () => {
-          await invoke('delete_cat', { id: cat.id }).catch(() => undefined);
-          try {
-            const fresh = await invoke<CatSkinConfig[]>('get_cats');
-            if (Array.isArray(fresh) && fresh.length > 0) catList = fresh;
-          } catch {
-            /* fall back to whatever the kuro-cats event delivers */
-          }
-          await applySettingsPatch({ ...DEFAULT_FACE_TUNING });
-          syncCatColorUI();
-        })();
-        break;
-      }
       case 'toggle-pause-guard':
         void (async () => {
           pauseGuardOn = await invoke<boolean>('set_pause_guard', { enabled: !pauseGuardOn });

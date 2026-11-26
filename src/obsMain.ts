@@ -74,7 +74,7 @@ let catList: CatSkinConfig[] = [...FALLBACK_CATS];
 let currentSettings: ObsAppSettings = {
   scale: 1,
   showKeyBubbles: true,
-  catBreed: 'black',
+  catBreed: FALLBACK_CATS[0].id,
   keyboardLayout: '65',
   keyboardOrientation: 'cat',
   tailKeyMode: 'smart',
@@ -86,7 +86,7 @@ let currentSettings: ObsAppSettings = {
   earLift: 0,
   earSpread: 0,
   earScale: 1,
-  earAngle: 0,
+  earAngle: 10,
 };
 
 function computeObsHeadphonesOn(activeCat: CatSkinConfig | undefined): boolean {
@@ -103,7 +103,7 @@ function computeObsHeadphonesOn(activeCat: CatSkinConfig | undefined): boolean {
 
 
 function applyState(): void {
-  const breedId = overrideBreed || currentSettings.catBreed || 'black';
+  const breedId = overrideBreed || currentSettings.catBreed || FALLBACK_CATS[0].id;
   const activeCat = catList.find((c) => c.id === breedId) ?? catList[0];
   const layout: KeyboardLayoutId =
     overrideLayout || (currentSettings.keyboardLayout === '108' ? '108' : '65');
@@ -121,7 +121,7 @@ function applyState(): void {
   const showBubbles =
     overrideBubbles !== null ? overrideBubbles : currentSettings.showKeyBubbles !== false;
   engine.showKeyBubbles = showBubbles;
-  engine.setCatAppearance(activeCat?.id || 'black', activeCat);
+  engine.setCatAppearance(activeCat?.id || FALLBACK_CATS[0].id, activeCat);
   engine.setHeadphones(computeObsHeadphonesOn(activeCat));
   engine.setKeyboardConfig(layout, orient);
   engine.setTailKeyConfig(tailMode, tailIds);
@@ -133,7 +133,7 @@ function applyState(): void {
     earLift: currentSettings.earLift ?? 0,
     earSpread: currentSettings.earSpread ?? 0,
     earScale: currentSettings.earScale ?? 1,
-    earAngle: currentSettings.earAngle ?? 0,
+    earAngle: currentSettings.earAngle ?? 10,
   });
 }
 

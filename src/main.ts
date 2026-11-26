@@ -101,7 +101,7 @@ let settings: AppSettings = {
   showKeyBubbles: true,
   soundEnabled: true,
   autostart: false,
-  catBreed: 'black',
+  catBreed: FALLBACK_CATS[0].id,
   mcpEnabled: true,
   mcpPort: 27420,
   keyboardLayout: '65',
@@ -295,7 +295,7 @@ function syncMenuUI(): void {
   }
 
   engine.showKeyBubbles = settings.showKeyBubbles;
-  engine.setCatAppearance(activeCat?.id || 'black', activeCat);
+  engine.setCatAppearance(activeCat?.id || FALLBACK_CATS[0].id, activeCat);
   engine.setFaceTuning(faceTuningFromSettings(settings));
   syncTuningUI(engine.faceTuning);
   engine.setHeadphones(shouldWearHeadphonesNow());

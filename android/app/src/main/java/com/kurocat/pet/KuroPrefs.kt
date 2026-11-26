@@ -13,19 +13,21 @@ data class KuroSkinOption(
 object KuroPrefs {
     private const val PREF_NAME = "kurocat_prefs"
 
+    // Must stay in sync with `preset_cats()` in src-tauri/src/cats.rs and
+    // FALLBACK_CATS in src/catSkins.ts (same ids, same order).
     val SKINS = listOf(
-        KuroSkinOption("black", "🐈‍⬛", "小黑猫", 0xFFC8F538.toInt()),
-        KuroSkinOption("ragdoll", "🐱", "布偶猫", 0xFF7AC7FF.toInt()),
-        KuroSkinOption("orange-tabby", "🍊", "大橘猫", 0xFFFFAE42.toInt()),
-        KuroSkinOption("calico", "🌸", "三花猫", 0xFFFF88B5.toInt()),
-        KuroSkinOption("tuxedo", "🐄", "奶牛猫", 0xFFD8E2F0.toInt()),
-        KuroSkinOption("siamese", "🤎", "暹罗猫", 0xFFD4A373.toInt()),
-        KuroSkinOption("dafeiyu", "🐳", "大肥鱼", 0xFF5CC8FF.toInt()),
+        KuroSkinOption("puff", "🤍", "泡芙", 0xFFA58BD6.toInt()),
+        KuroSkinOption("black", "🐈‍⬛", "小黑", 0xFFD2F244.toInt()),
+        KuroSkinOption("calico", "🌸", "三花", 0xFFFFA6C1.toInt()),
+        KuroSkinOption("cow", "🐄", "奶牛", 0xFF7EE8A6.toInt()),
+        KuroSkinOption("siamese", "🤎", "暹罗", 0xFF72C4FF.toInt()),
+        KuroSkinOption("orange", "🍊", "大橘", 0xFFFFB347.toInt()),
+        KuroSkinOption("ragdoll", "🐱", "布偶", 0xFF7AC7FF.toInt()),
     )
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
 
-    fun getBreed(ctx: Context): String = sp(ctx).getString("breed", "black") ?: "black"
+    fun getBreed(ctx: Context): String = sp(ctx).getString("breed", SKINS[0].id) ?: SKINS[0].id
     fun setBreed(ctx: Context, v: String) = sp(ctx).edit().putString("breed", v).apply()
 
     fun getLayout(ctx: Context): String = sp(ctx).getString("layout", "65") ?: "65"

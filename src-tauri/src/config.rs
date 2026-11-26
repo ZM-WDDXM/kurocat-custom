@@ -4,7 +4,11 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn default_cat_breed() -> String {
-    "black".to_string()
+    crate::cats::DEFAULT_CAT_ID.to_string()
+}
+
+fn default_ear_angle() -> f64 {
+    10.0
 }
 
 fn default_mcp_enabled() -> bool {
@@ -172,10 +176,15 @@ pub struct AppSettings {
     pub ear_spread: f64,
     #[serde(default = "default_ear_scale")]
     pub ear_scale: f64,
-    #[serde(default)]
+    #[serde(default = "default_ear_angle")]
     pub ear_angle: f64,
     #[serde(default = "default_headphone_mode")]
     pub headphone_mode: String,
+    /// Storage generation for the bundled cat roster. Server-owned: bumped by
+    /// `cats::migrate_in` and force-restored on every `update_settings` so a
+    /// client built before this field existed cannot reset it to 0.
+    #[serde(default)]
+    pub cats_generation: u32,
 }
 
 impl Default for AppSettings {
@@ -212,6 +221,7 @@ impl Default for AppSettings {
             ear_scale: default_ear_scale(),
             ear_angle: 10.0,
             headphone_mode: default_headphone_mode(),
+            cats_generation: 2,
         }
     }
 }
@@ -224,7 +234,7 @@ pub fn clamp_face_tuning(s: &mut AppSettings) {
     s.ear_lift = s.ear_lift.clamp(-6.0, 6.0);
     s.ear_spread = s.ear_spread.clamp(-4.0, 4.0);
     s.ear_scale = s.ear_scale.clamp(0.85, 1.15);
-    s.ear_angle = 10.0; // fixed outward ear tilt, no longer adjustable
+    s.ear_angle = s.ear_angle.clamp(-10.0, 10.0);
 }
 
 pub fn app_data_dir() -> PathBuf {

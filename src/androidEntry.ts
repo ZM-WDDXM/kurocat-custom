@@ -38,7 +38,7 @@ function tapVk(vk: number, delayMs: number, holdMs = 82): void {
 
 function applySettings(payload: AndroidSettingsPayload): void {
   if (!payload || typeof payload !== 'object') return;
-  const breedId = payload.catBreed || 'black';
+  const breedId = payload.catBreed || BUILTIN_WEB_CATS[0].id;
   const skin = BUILTIN_WEB_CATS.find((c) => c.id === breedId) ?? BUILTIN_WEB_CATS[0];
   engine.setCatAppearance(skin.id, skin);
 

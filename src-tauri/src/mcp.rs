@@ -1,8 +1,8 @@
 use crate::cats::{
     all_cats, cat_exists, cat_schema_guide, cats_path, delete_custom_cat, sanitize_cat_id,
-    upsert_custom_cat, CatSkinConfig,
+    upsert_custom_cat, CatSkinConfig, DEFAULT_CAT_ID,
 };
-use crate::config::{load_settings, save_settings, set_windows_autostart};
+use crate::config::{clamp_face_tuning, load_settings, save_settings, set_windows_autostart};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -43,9 +43,8 @@ fn tool_definitions() -> Value {
                         "type": "object",
                         "required": ["id", "name", "furColor"],
                         "properties": {
-                            "id": { "type": "string", "description": "Unique lowercase slug ID, e.g. 'orange-tabby', 'my-calico', 'my-ragdoll'" },
+                            "id": { "type": "string", "description": "Unique lowercase slug ID, e.g. 'my-orange-tabby', 'my-calico', 'my-ragdoll'" },
                             "name": { "type": "string", "description": "Display name shown in menu, e.g. '大橘猫', '我家三花'" },
-                            "emoji": { "type": "string", "description": "Optional emoji badge, e.g. '🍊'" },
                             "furColor": { "type": "string", "description": "Base coat hex color, e.g. '#f2a452'" },
                             "furSecondaryColor": { "type": "string" },
                             "outlineColor": { "type": "string", "description": "Outer stroke hex color for light coats, e.g. '#5d5148'" },
@@ -117,7 +116,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "switch_cat",
-            "description": "Switch the active cat displayed on the user's Windows desktop by ID (e.g. 'black', 'ragdoll', or any custom cat ID).",
+            "description": "Switch the active cat displayed on the user's Windows desktop by ID (e.g. 'puff', 'black', 'ragdoll', or any custom cat ID).",
             "inputSchema": {
                 "type": "object",
                 "required": ["id"],
@@ -148,7 +147,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "update_settings",
-            "description": "Update KuroCat desktop pet settings live (scale 0.2-1.5, faceWidth/cheekFull/crownLift/earLift/earSpread/earScale for face & ear tuning, showKeyBubbles, soundEnabled, alwaysOnTop, clickThroughLocked, catBreed, headphoneMode auto|on|off, keyboardLayout 65|108, keyboardOrientation cat|viewer, tailKeyMode smart|custom|edge|off, tailKeyIds string[], autostart).",
+            "description": "Update KuroCat desktop pet settings live (scale 0.2-1.5, faceWidth/cheekFull/crownLift/earLift/earSpread/earScale/earAngle for face & ear tuning, showKeyBubbles, soundEnabled, alwaysOnTop, clickThroughLocked, catBreed, headphoneMode auto|on|off, keyboardLayout 65|108, keyboardOrientation cat|viewer, tailKeyMode smart|custom|edge|off, tailKeyIds string[], autostart).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -159,6 +158,7 @@ fn tool_definitions() -> Value {
                     "earLift": { "type": "number", "minimum": -6, "maximum": 6, "description": "Ear height offset in body units (0 = default)." },
                     "earSpread": { "type": "number", "minimum": -4, "maximum": 4, "description": "Ear spread offset in body units (0 = default, positive = wider)." },
                     "earScale": { "type": "number", "minimum": 0.85, "maximum": 1.15, "description": "Ear size multiplier (1 = default)." },
+                    "earAngle": { "type": "number", "minimum": -10, "maximum": 10, "description": "Ear tilt in degrees, positive = tips lean outward. 10 is the default and the recommended value; values beyond +/-10 tip the ears off the skull." },
                     "headphoneMode": { "type": "string", "enum": ["auto", "on", "off"], "description": "Gaming headset mode: 'auto' (automatically wears headphones when a PC game is active), 'on' (always on), or 'off'." },
                     "scale": { "type": "number", "minimum": 0.2, "maximum": 1.5 },
                     "keyboardLayout": { "type": "string", "enum": ["65", "108"] },
@@ -225,6 +225,11 @@ fn execute_tool(name: &str, args: &Value, on_change: &dyn Fn()) -> Value {
                     if activate {
                         let mut s = load_settings();
                         s.cat_breed = saved.id.clone();
+                        // The cat's own face/ear snapshot is what makes each preset
+                        // look different, so activating has to pull it in — exactly
+                        // like clicking the cat rail does.
+                        crate::apply_cat_face_tuning(&mut s);
+                        clamp_face_tuning(&mut s);
                         save_settings(&s);
                     }
                     on_change();
@@ -251,6 +256,8 @@ fn execute_tool(name: &str, args: &Value, on_change: &dyn Fn()) -> Value {
             }
             let mut s = load_settings();
             s.cat_breed = id.clone();
+            crate::apply_cat_face_tuning(&mut s);
+            clamp_face_tuning(&mut s);
             save_settings(&s);
             on_change();
             ok_text(json!({
@@ -268,7 +275,7 @@ fn execute_tool(name: &str, args: &Value, on_change: &dyn Fn()) -> Value {
                     if removed {
                         let mut s = load_settings();
                         if s.cat_breed == id && !cat_exists(&id) {
-                            s.cat_breed = "black".to_string();
+                            s.cat_breed = DEFAULT_CAT_ID.to_string();
                             save_settings(&s);
                         }
                         on_change();
@@ -289,7 +296,12 @@ fn execute_tool(name: &str, args: &Value, on_change: &dyn Fn()) -> Value {
             if let Some(breed) = args.get("catBreed").and_then(|v| v.as_str()) {
                 let clean = sanitize_cat_id(breed);
                 if cat_exists(&clean) {
-                    s.cat_breed = clean;
+                    if clean != s.cat_breed {
+                        s.cat_breed = clean;
+                        // Pull in the new cat's own face/ear snapshot first, so any
+                        // explicit face* argument below still wins over it.
+                        crate::apply_cat_face_tuning(&mut s);
+                    }
                 } else {
                     return err_text(&format!("Unknown catBreed '{}'.", clean));
                 }
@@ -314,6 +326,9 @@ fn execute_tool(name: &str, args: &Value, on_change: &dyn Fn()) -> Value {
             }
             if let Some(v) = args.get("earScale").and_then(|v| v.as_f64()) {
                 s.ear_scale = v.clamp(0.85, 1.15);
+            }
+            if let Some(v) = args.get("earAngle").and_then(|v| v.as_f64()) {
+                s.ear_angle = v.clamp(-10.0, 10.0);
             }
             if let Some(hm) = args.get("headphoneMode").and_then(|v| v.as_str()) {
                 s.headphone_mode = crate::config::normalize_headphone_mode(hm);

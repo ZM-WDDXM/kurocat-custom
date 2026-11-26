@@ -246,7 +246,7 @@ function initPlayground(): void {
 
   let currentLayout: KeyboardLayoutId = '65';
   let currentOrient: KeyboardOrientation = 'cat';
-  let currentSkinId = 'black';
+  let currentSkinId = BUILTIN_WEB_CATS[0].id;
   let currentTailMode: TailKeyMode = 'smart';
   let currentTailKeyIds: string[] = [...DEFAULT_TAIL_KEY_IDS];
   let tailPickerOpen = false;
@@ -327,7 +327,7 @@ function initPlayground(): void {
     }
   };
 
-  engine.setCatAppearance('black', BUILTIN_WEB_CATS[0]);
+  engine.setCatAppearance(BUILTIN_WEB_CATS[0].id, BUILTIN_WEB_CATS[0]);
   engine.setKeyboardConfig(currentLayout, currentOrient);
   engine.start();
   syncTailUI();
@@ -353,7 +353,7 @@ function initPlayground(): void {
       const skin = BUILTIN_WEB_CATS.find((c) => c.id === id);
       if (skin) {
         const displayName = i18n.skins[skin.id] || skin.name;
-        btn.textContent = `${skin.emoji || '🐱'} ${displayName}`;
+        btn.textContent = displayName;
       }
     });
   };
@@ -363,7 +363,7 @@ function initPlayground(): void {
       btn.type = 'button';
       btn.className = `skin-btn${skin.id === currentSkinId ? ' active' : ''}`;
       btn.dataset.skinId = skin.id;
-      btn.textContent = `${skin.emoji || '🐱'} ${i18n.skins[skin.id] || skin.name}`;
+      btn.textContent = i18n.skins[skin.id] || skin.name;
       btn.addEventListener('click', () => {
         currentSkinId = skin.id;
         engine.setCatAppearance(skin.id, skin);

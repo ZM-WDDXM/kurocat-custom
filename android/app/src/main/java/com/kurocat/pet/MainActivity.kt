@@ -311,7 +311,7 @@ class MainActivity : AppCompatActivity(), KuroPetListener {
         a11yPermBtn = a11yBtn
 
         // Skin Picker Card
-        val skinCard = makeCard(root, "切换外观（6 款猫咪 + 🐳 大肥鱼鲸鱼娘）")
+        val skinCard = makeCard(root, "切换外观（7 款猫咪）")
         val skinScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
         }
@@ -443,7 +443,7 @@ class MainActivity : AppCompatActivity(), KuroPetListener {
         swPrivacy = addSwitchRow(
             switchCard,
             "🙈 输密码自动闭眼 / 捂眼防偷窥",
-            "切入密码输入框时猫咪自动闭眼、大肥鱼双手捂眼并隐藏按键气泡"
+            "切入密码输入框时猫咪自动闭眼并隐藏按键气泡"
         ) { checked ->
             KuroPrefs.setPrivacyGuardEnabled(this, checked)
             KuroEventBus.postSettingsChanged()
@@ -499,7 +499,7 @@ class MainActivity : AppCompatActivity(), KuroPetListener {
         testCard.addView(normalInput)
 
         val pwdInput = EditText(this).apply {
-            hint = "点这里测试输入密码：猫咪自动闭眼 / 大肥鱼捂眼…"
+            hint = "点这里测试输入密码：猫咪自动闭眼…"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setHintTextColor(0xFF6B7791.toInt())
             setTextColor(0xFFF4F6FA.toInt())
