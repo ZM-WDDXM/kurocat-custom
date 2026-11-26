@@ -325,9 +325,14 @@ type CatColorField = 'scarfColor' | 'bellCollarColor';
 const DEFAULT_SCARF = '#5b4fa8';
 const DEFAULT_COLLAR = '#d0574f';
 
-const COLOR_SPECS: Array<{ inputId: string; field: CatColorField }> = [
-  { inputId: 'col-scarf', field: 'scarfColor' },
-  { inputId: 'col-collar', field: 'bellCollarColor' },
+const DEFAULT_COLORS: Record<CatColorField, string> = {
+  scarfColor: DEFAULT_SCARF,
+  bellCollarColor: DEFAULT_COLLAR,
+};
+
+const COLOR_SPECS: Array<{ inputId: string; field: CatColorField; label: string }> = [
+  { inputId: 'col-scarf', field: 'scarfColor', label: '围脖' },
+  { inputId: 'col-collar', field: 'bellCollarColor', label: '铃铛项圈' },
 ];
 
 function getActiveCat(): CatSkinConfig | null {
@@ -512,7 +517,7 @@ function openPicker(spec: { inputId: string; field: CatColorField }, swatch: HTM
   picker.swatch = swatch;
   const cat = getActiveCat();
   const v = cat ? (cat[spec.field] as string | undefined) || '' : '';
-  picker.hsv = hexToHsv(/^#[0-9a-fA-F]{6}$/.test(v) ? v : '#c8c8c8');
+  picker.hsv = hexToHsv(/^#[0-9a-fA-F]{6}$/.test(v) ? v : DEFAULT_COLORS[spec.field]);
   const pop = document.getElementById('color-pop');
   if (pop) pop.hidden = false;
   setColorMode(picker.mode);
@@ -542,7 +547,7 @@ function closePicker(commit: boolean): void {
 function wireCatColors(): void {
   const pop = document.getElementById('color-pop');
   for (const spec of COLOR_SPECS) {
-    const swatch = document.getElementById(spec.inputId);
+    const swatch = document.getElementById(spec.inputId) as HTMLButtonElement | null;
     if (!swatch) continue;
     swatch.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -550,7 +555,18 @@ function wireCatColors(): void {
         closePicker(true);
         return;
       }
-      openPicker(spec, swatch as HTMLElement);
+      // A dead click on a dimmed swatch is the worst outcome: if the accessory
+      // is not worn yet, put it on first (one accessory per neck), then open
+      // the palette on the colour it just got.
+      const cat = getActiveCat();
+      if (cat && !cat[spec.field]) {
+        applyCatPatch(
+          spec.field === 'scarfColor'
+            ? { scarfColor: DEFAULT_SCARF, bellCollarColor: null }
+            : { bellCollarColor: DEFAULT_COLLAR, scarfColor: null, scarfPendant: false },
+        );
+      }
+      openPicker(spec, swatch);
     });
   }
 
@@ -650,10 +666,17 @@ function wireScarfToggle(): void {
 function syncCatColorUI(): void {
   const cat = getActiveCat();
   for (const spec of COLOR_SPECS) {
-    const swatch = document.getElementById(spec.inputId);
+    const swatch = document.getElementById(spec.inputId) as HTMLButtonElement | null;
     if (!swatch) continue;
     const v = cat ? (cat[spec.field] as string | undefined) || '' : '';
-    swatch.style.background = /^#[0-9a-fA-F]{6}$/.test(v) ? v : '#c8c8c8';
+    const worn = /^#[0-9a-fA-F]{6}$/.test(v);
+    // Never disable: clicking a dimmed swatch wears the accessory and opens the
+    // palette, so the colour entry can't turn into a dead button.
+    swatch.style.background = worn ? v : DEFAULT_COLORS[spec.field];
+    swatch.classList.toggle('is-off', !worn);
+    swatch.title = worn
+      ? `${spec.label}颜色`
+      : `${spec.label}还没戴上，点击会先戴上再改色`;
   }
   const scarfOn = Boolean(cat && cat.scarfColor);
   document.querySelectorAll<HTMLButtonElement>('[data-scarfstate]').forEach((btn) => {
@@ -661,9 +684,6 @@ function syncCatColorUI(): void {
     btn.classList.toggle('active', on);
     btn.setAttribute('aria-checked', on ? 'true' : 'false');
   });
-  const scarfSwatch = document.getElementById('col-scarf') as HTMLButtonElement | null;
-  if (scarfSwatch) scarfSwatch.disabled = !scarfOn;
-
   // Charm sub-row: only meaningful while the scarf is on.
   const pendantOn = scarfOn && Boolean(cat?.scarfPendant);
   const pendantMetal = cat?.pendantColor === 'black' ? 'black' : 'gold';
@@ -686,8 +706,6 @@ function syncCatColorUI(): void {
     btn.classList.toggle('active', on);
     btn.setAttribute('aria-checked', on ? 'true' : 'false');
   });
-  const collarSwatch = document.getElementById('col-collar') as HTMLButtonElement | null;
-  if (collarSwatch) collarSwatch.disabled = !collarOn;
   if (picker.field) {
     drawPickerSv();
   }

@@ -457,7 +457,9 @@ html.win7-ulw-mode .tail-picker-bar {
   position: fixed;
   left: 8px;
   bottom: 8px;
-  z-index: 60;
+  /* Sits outside #context-menu (z-index 9999) so the scrolling menu body can't
+     clip it — it therefore also has to paint above that panel. */
+  z-index: 10000;
   width: 236px;
   padding: 8px;
   border: 1px solid var(--line-strong);
@@ -583,6 +585,16 @@ html.win7-ulw-mode .tail-picker-bar {
 .color-swatch:disabled {
   opacity: 0.35;
   cursor: default;
+}
+
+/* Accessory not worn yet: the swatch previews the factory colour instead of
+   going dead. Still clickable — it wears the accessory and opens the palette. */
+.color-swatch.is-off {
+  opacity: 0.45;
+}
+
+.color-swatch.is-off:hover {
+  opacity: 0.85;
 }
 
 .scale-header {
