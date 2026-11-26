@@ -984,7 +984,10 @@ fn set_update_banner_open(state: State<'_, AppState>, open: bool) {
 
 #[tauri::command]
 fn get_app_version() -> String {
-    env!("CARGO_PKG_VERSION").to_string()
+    // Cargo/Tauri require semver, which cannot contain a space, so this build
+    // ships its tag as semver build metadata ("5.1.0+custom") and the UI gets a
+    // readable "5.1.0 custom" back.
+    env!("CARGO_PKG_VERSION").replace('+', " ")
 }
 
 #[tauri::command]
