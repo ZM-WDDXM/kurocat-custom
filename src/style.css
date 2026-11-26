@@ -266,6 +266,30 @@ html.win7-ulw-mode .tail-picker-bar {
 }
 
 /* Accessory card: one fixed row per accessory (toggle or mode pills). */
+.accessory-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.acc-reset-btn {
+  border: none;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 3px 8px;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.acc-reset-btn:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
 .accessory-card {
   background: var(--bg-inset);
   border: 1px solid var(--line);
@@ -280,10 +304,15 @@ html.win7-ulw-mode .tail-picker-bar {
   padding: 7px 0;
 }
 
-/* Scarf / collar colour swatch: pinned to the right edge of its accessory row
-   so the toggle dots keep their place. Disabled (dimmed) until the accessory
-   is actually worn. */
+/* Scarf / collar colour swatch: a slim bar pinned to the right edge of its
+   accessory row so the toggle dots keep their place. A 21px circle next to
+   12px radio dots read as a third, oversized dot; the bar reads as a control.
+   Never disabled — clicking a dimmed bar wears the accessory first. */
 .accessory-row .acc-color {
+  flex: none;
+  width: 46px;
+  height: 16px;
+  border-radius: 4px;
   margin-left: auto;
 }
 

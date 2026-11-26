@@ -44,7 +44,10 @@ fn default_ear_scale() -> f64 {
 }
 
 pub fn default_headphone_mode() -> String {
-    "off".to_string()
+    // Every built-in cat ships with headphones on auto: wear them while gaming,
+    // take them off on exit. Fresh installs and old configs missing the field
+    // both land here.
+    "auto".to_string()
 }
 
 pub fn normalize_headphone_mode(raw: &str) -> String {

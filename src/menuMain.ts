@@ -335,6 +335,21 @@ const COLOR_SPECS: Array<{ inputId: string; field: CatColorField; label: string 
   { inputId: 'col-collar', field: 'bellCollarColor', label: '铃铛项圈' },
 ];
 
+// Snapshot of the factory accessory setup, taken once at load. catList may alias
+// FALLBACK_CATS (when the backend call fails) and get patched in place, so the
+// reset button must not read its "factory" values back out of the live list.
+const FACTORY_ACCESSORIES = new Map(
+  FALLBACK_CATS.map((c) => [
+    c.id,
+    {
+      scarfColor: c.scarfColor ?? null,
+      scarfPendant: Boolean(c.scarfPendant),
+      pendantColor: (c.pendantColor === 'black' ? 'black' : 'gold') as 'gold' | 'black',
+      bellCollarColor: c.bellCollarColor ?? null,
+    },
+  ]),
+);
+
 function getActiveCat(): CatSkinConfig | null {
   return catList.find((c) => c.id === settings.catBreed) ?? catList[0] ?? null;
 }
@@ -661,6 +676,26 @@ function wireScarfToggle(): void {
       );
     });
   });
+}
+
+/** Put the neck gear back to the cat's factory look; headphones always default to auto. */
+function resetAccessories(): void {
+  const cat = getActiveCat();
+  // A custom (MCP-made) cat has no factory row, so it resets to bare — no scarf,
+  // no collar, no charm.
+  const factory = cat ? FACTORY_ACCESSORIES.get(cat.id) : undefined;
+  if (cat) {
+    applyCatPatch({
+      scarfColor: factory?.scarfColor ?? null,
+      scarfPendant: factory?.scarfPendant ?? false,
+      pendantColor: factory?.pendantColor ?? 'gold',
+      bellCollarColor: factory?.bellCollarColor ?? null,
+    });
+  }
+  if (picker.field) closePicker(false);
+  if (settings.headphoneMode !== 'auto') {
+    void applySettingsPatch({ headphoneMode: 'auto' });
+  }
 }
 
 function syncCatColorUI(): void {
@@ -1003,6 +1038,9 @@ async function bootstrap(): Promise<void> {
         break;
       case 'toggle-mcp':
         void applySettingsPatch({ mcpEnabled: !settings.mcpEnabled });
+        break;
+      case 'reset-accessories':
+        resetAccessories();
         break;
       case 'copy-mcp':
         void copyMcpConfig();
