@@ -80,7 +80,7 @@
                 <button type="button" class="color-swatch acc-color" id="col-scarf" data-field="scarfColor" title="围脖颜色（戴上后可改）"></button>
               </div>
               <div class="accessory-row accessory-row-sub" id="pendant-row" aria-disabled="true">
-                <span class="accessory-sub-name">挂坠</span>
+                <span class="accessory-name">挂坠</span>
                 <div class="accessory-dots" id="pendant-dots" role="radiogroup" aria-label="低音符号挂坠">
                   <button class="acc-opt" data-pendant="off" type="button" title="不挂挂坠" role="radio" aria-checked="false">
                     <span class="acc-opt-label">不戴</span><span class="acc-dot"></span>
@@ -94,7 +94,7 @@
                 </div>
               </div>
               <div class="accessory-row">
-                <span class="accessory-name">铃铛项圈</span>
+                <span class="accessory-name">铃铛</span>
                 <div class="accessory-dots" role="radiogroup" aria-label="铃铛项圈">
                   <button class="acc-opt" data-collar="off" type="button" title="不戴铃铛项圈" role="radio" aria-checked="false">
                     <span class="acc-opt-label">不戴</span><span class="acc-dot"></span>
@@ -124,8 +124,22 @@
 
           <div class="menu-sep"></div>
 
+          <div class="menu-scale-row">
+            <span class="menu-scale-label">键盘配列与方向</span>
+            <div class="kb-pills">
+              <button class="kb-pill active" data-kblayout="65" type="button">紧凑</button>
+              <button class="kb-pill" data-kblayout="108" type="button">全尺寸</button>
+            </div>
+            <div class="kb-pills">
+              <button class="kb-pill active" data-kborient="cat" type="button">面向猫咪</button>
+              <button class="kb-pill" data-kborient="viewer" type="button">面向主人</button>
+            </div>
+          </div>
+
+          <div class="menu-sep"></div>
+
           <div class="menu-scale-row behavior-label-row">
-            <span class="menu-scale-label">其他</span>
+            <span class="menu-scale-label">其他互动</span>
           </div>
           <button class="menu-item" data-action="toggle-sound">
             <span>摸头呼噜声</span>
@@ -140,19 +154,7 @@
             <span class="menu-check" id="chk-bubbles">✓</span>
           </button>
 
-          <div class="menu-scale-row">
-            <span class="menu-scale-label">键盘配列与方向</span>
-            <div class="kb-pills">
-              <button class="kb-pill active" data-kblayout="65" type="button">紧凑</button>
-              <button class="kb-pill" data-kblayout="108" type="button">全尺寸</button>
-            </div>
-            <div class="kb-pills">
-              <button class="kb-pill active" data-kborient="cat" type="button">面向猫咪</button>
-              <button class="kb-pill" data-kborient="viewer" type="button">面向主人</button>
-            </div>
-          </div>
-
-          <div class="menu-scale-row">
+          <div class="menu-scale-row behavior-sub-row">
             <div class="scale-header">
               <span class="menu-scale-label">尾巴拍键模式</span>
               <span class="tail-mode-badge" id="tail-mode-badge">智能第三只手</span>
@@ -164,7 +166,7 @@
               <button class="kb-pill" data-tailmode="off" type="button" title="尾巴只自然摆动，不拍任何键">关闭</button>
             </div>
             <button class="tail-pick-trigger" data-action="open-tail-picker" id="btn-open-tail-picker" type="button">
-              <span>在键盘上点选尾巴按键</span>
+              <span>设置用尾巴敲的按键</span>
               <span class="menu-hint" id="tail-keys-count">4 键</span>
             </button>
           </div>

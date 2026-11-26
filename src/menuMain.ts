@@ -332,7 +332,7 @@ const DEFAULT_COLORS: Record<CatColorField, string> = {
 
 const COLOR_SPECS: Array<{ inputId: string; field: CatColorField; label: string }> = [
   { inputId: 'col-scarf', field: 'scarfColor', label: '围脖' },
-  { inputId: 'col-collar', field: 'bellCollarColor', label: '铃铛项圈' },
+  { inputId: 'col-collar', field: 'bellCollarColor', label: '铃铛' },
 ];
 
 // Snapshot of the factory accessory setup, taken once at load. catList may alias

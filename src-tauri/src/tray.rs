@@ -252,21 +252,31 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
     // Windows tray keeps only the toggles that have no home in the settings window.
     // Cat look / keyboard layout / tail mode / scale / shortcut / display pick /
     // reset position / autostart all live in the floating menu now.
+    //
+    // Order is deliberate: the two everyday rows first (show/hide, click-through),
+    // then the two "game prep" rows, then the always-available toggles. Each pair
+    // gets a separator so the groups read as blocks instead of one long list.
     #[cfg(windows)]
-    let menu = Menu::with_items(
-        app,
-        &[
-            &toggle_show,
-            &pause_guard,
-            &restart_as_admin,
-            &click_through,
-            &always_on_top,
-            &obs_menu,
-            &mcp_toggle,
-            &sep2,
-            &quit,
-        ],
-    )?;
+    let menu = {
+        let sep_everyday = PredefinedMenuItem::separator(app)?;
+        let sep_game = PredefinedMenuItem::separator(app)?;
+        Menu::with_items(
+            app,
+            &[
+                &toggle_show,
+                &click_through,
+                &sep_everyday,
+                &pause_guard,
+                &restart_as_admin,
+                &sep_game,
+                &always_on_top,
+                &obs_menu,
+                &mcp_toggle,
+                &sep2,
+                &quit,
+            ],
+        )?
+    };
     // Still created (it owns the display-topology watcher behind the settings picker),
     // it is just no longer attached to the tray.
     #[cfg(windows)]

@@ -313,6 +313,8 @@ html.win7-ulw-mode .tail-picker-bar {
   width: 46px;
   height: 16px;
   border-radius: 4px;
+  /* The swatch alone takes the free space, so it stays glued to the right edge
+     while the dots keep their shared left column. */
   margin-left: auto;
 }
 
@@ -330,7 +332,10 @@ html.win7-ulw-mode .tail-picker-bar {
 }
 
 .accessory-dots {
-  margin-left: auto;
+  /* Fixed gap after the 48px name column instead of `margin-left: auto`, so the
+     options start at the same x on every row. Right-aligning them did not work:
+     挂坠 has three options and 围脖 two, so the last dot landed 30px apart. */
+  margin-left: 8px;
   display: flex;
   align-items: center;
   gap: 11px;
@@ -384,25 +389,14 @@ html.win7-ulw-mode .tail-picker-bar {
   background: var(--accent);
 }
 
-/* Pendant sub-row: no heading of its own, the label tucks in next to the dots. */
+/* Pendant sub-row: keeps the same 48px name column as 围脖 / 铃铛 so all four
+   headings and all four option columns sit on shared left edges. Only the
+   vertical rhythm is tighter. */
 /* Two classes so this beats the `.accessory-row + .accessory-row` divider. */
 .accessory-row.accessory-row-sub {
-  justify-content: flex-end;
-  gap: 7px;
+  gap: 8px;
   padding: 4px 0 7px;
   border-top: 0;
-}
-
-.accessory-row-sub .accessory-dots {
-  margin-left: 0;
-}
-
-.accessory-sub-name {
-  flex: none;
-  font-size: 11px;
-  line-height: 1;
-  color: var(--text-dim);
-  white-space: nowrap;
 }
 
 .accessory-row-sub .acc-opt-label {
@@ -433,6 +427,13 @@ html.win7-ulw-mode .tail-picker-bar {
 
 .behavior-label-row {
   padding-bottom: 0;
+}
+
+/* 尾巴拍键模式 now lives under 其他互动, so it gets a hairline + tighter top
+   padding instead of its own full section break. */
+.behavior-sub-row {
+  padding-top: 7px;
+  border-top: 0.5px solid var(--line);
 }
 
 .color-grid {
